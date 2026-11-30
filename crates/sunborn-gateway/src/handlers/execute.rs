@@ -392,14 +392,20 @@ pub async fn execute_request_inner(
         .into());
     }
 
-    // Zero-trust tenant suspension kill switch: reject immediately if tenant is suspended
-    if let Ok(Some(tenant_rec)) = state.db.get_tenant(&req.tenant_id.0).await {
-        if tenant_rec.status.eq_ignore_ascii_case("suspended") {
+    // Zero-trust tenant suspension kill switch: reject immediately if tenant is suspended or status cannot be verified
+    match state.db.get_tenant(&req.tenant_id.0).await {
+        Ok(Some(tenant_rec)) if tenant_rec.status.eq_ignore_ascii_case("suspended") => {
             return Err(SunbornError::forbidden(format!(
                 "Tenant '{}' is suspended; operational access is decommissioned",
                 req.tenant_id.0
             ))
             .into());
+        }
+        Ok(_) => {}
+        Err(err) => {
+            return Err(
+                SunbornError::database(format!("Failed to verify tenant status: {}", err)).into(),
+            );
         }
     }
 

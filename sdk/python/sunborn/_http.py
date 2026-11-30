@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import email.utils
 import time
 from collections.abc import Mapping
+from datetime import timezone
 from typing import Any
 
 import httpx
@@ -22,7 +24,13 @@ def _retry_delay(attempt: int, backoff: float, response: httpx.Response | None =
             try:
                 return max(0.0, float(header))
             except ValueError:
-                pass
+                try:
+                    dt = email.utils.parsedate_to_datetime(header.strip())
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    return max(0.0, dt.timestamp() - time.time())
+                except (TypeError, ValueError):
+                    pass
     return backoff * (2**attempt)
 
 

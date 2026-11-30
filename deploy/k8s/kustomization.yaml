@@ -6,7 +6,7 @@ namespace: sunborn-system
 # `labels` with includeSelectors reproduces the old commonLabels behaviour
 # exactly (they were already injected into selectors) without the v5 deprecation.
 labels:
-  - includeSelectors: true
+  - includeSelectors: false
     pairs:
       app.kubernetes.io/name: sunborn
       app.kubernetes.io/part-of: sunborn-platform

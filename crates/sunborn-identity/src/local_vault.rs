@@ -73,9 +73,42 @@ impl LocalCredentialVault {
         PathBuf::from(".sunborn_vault.enc")
     }
 
-    /// Derives an OS-user-bound 256-bit AES master key using machine and user entropy.
-    fn derive_user_master_key() -> ZeroizingKey {
+    /// Derives a 256-bit AES master key using explicit key env or a 32-byte CSPRNG
+    /// machine-local keyfile (0o600), mixed with OS user/machine context.
+    fn derive_user_master_key(vault_path: &std::path::Path) -> ZeroizingKey {
         let mut entropy = Vec::new();
+        if let Ok(explicit_key) =
+            std::env::var("SUNBORN_VAULT_KEY").or_else(|_| std::env::var("SUNBORN_MASTER_KEK"))
+        {
+            if !explicit_key.trim().is_empty() {
+                entropy.extend_from_slice(explicit_key.trim().as_bytes());
+            }
+        }
+        if entropy.is_empty() {
+            let key_path = vault_path.with_extension("key");
+            if let Ok(existing) = std::fs::read(&key_path) {
+                if existing.len() >= 32 {
+                    entropy.extend_from_slice(&existing);
+                }
+            }
+            if entropy.is_empty() {
+                let random_key = Aes256Gcm::generate_key(&mut aes_gcm::aead::OsRng);
+                if let Some(parent) = key_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                if std::fs::write(&key_path, random_key.as_slice()).is_ok() {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(
+                            &key_path,
+                            std::fs::Permissions::from_mode(0o600),
+                        );
+                    }
+                }
+                entropy.extend_from_slice(random_key.as_slice());
+            }
+        }
         if let Ok(user) = std::env::var("USERNAME").or_else(|_| std::env::var("USER")) {
             entropy.extend_from_slice(user.as_bytes());
         }
@@ -84,9 +117,6 @@ impl LocalCredentialVault {
         }
         if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
             entropy.extend_from_slice(home.as_bytes());
-        }
-        if entropy.is_empty() {
-            entropy.extend_from_slice(b"sunborn-default-local-user-entropy");
         }
 
         let salt = b"sunborn-os-credential-vault-salt-v1";
@@ -98,7 +128,7 @@ impl LocalCredentialVault {
     /// Instantiates the vault at the given path with hardware-bound entropy.
     pub fn new_at_path(path: impl Into<PathBuf>) -> Self {
         let vault_path = path.into();
-        let master_key = Self::derive_user_master_key();
+        let master_key = Self::derive_user_master_key(&vault_path);
         let vault = Self {
             vault_path,
             master_key,
@@ -206,6 +236,12 @@ impl LocalCredentialVault {
             .map_err(|e| SunbornError::internal(format!("Failed to write vault data: {e}")))?;
         file.flush()
             .map_err(|e| SunbornError::internal(format!("Failed to flush vault data: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ =
+                std::fs::set_permissions(&self.vault_path, std::fs::Permissions::from_mode(0o600));
+        }
         Ok(())
     }
 

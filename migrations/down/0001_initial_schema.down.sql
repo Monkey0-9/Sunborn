@@ -1,0 +1,12 @@
+DROP INDEX IF EXISTS idx_decision_tenant;
+DROP TABLE IF EXISTS decision_records;
+DROP INDEX IF EXISTS idx_outbox_status;
+DROP TABLE IF EXISTS invalidation_outbox;
+DROP TABLE IF EXISTS dependency_edges;
+DROP TABLE IF EXISTS document_versions;
+DROP TABLE IF EXISTS knowledge_sources;
+DROP INDEX IF EXISTS idx_durable_cache_expires_at;
+DROP INDEX IF EXISTS idx_durable_cache_tenant_app;
+DROP TABLE IF EXISTS durable_cache_entries;
+DROP TABLE IF EXISTS applications;
+DROP TABLE IF EXISTS tenants;

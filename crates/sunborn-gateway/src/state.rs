@@ -566,17 +566,21 @@ impl AppState {
             };
 
         // Dedicated key for ReuseCertificate signing/verification. Kept distinct from
-        // the learning-feedback HMAC secret so the two security roles never share keys.
+        // the learning-feedback HMAC secret and master KEK so security roles never share keys.
         let certificate_signing_key: Vec<u8> =
             if let Ok(secret) = std::env::var("SUNBORN_CERTIFICATE_SIGNING_KEY") {
-                secret.into_bytes()
+                if secret.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    secret.into_bytes()
+                }
+            } else if is_prod {
+                Vec::new()
             } else if let Ok(master_kek) = std::env::var("SUNBORN_MASTER_KEK") {
                 let mut hasher = Sha256::new();
                 hasher.update(b"sunborn-certificate-signing-v1:");
                 hasher.update(master_kek.as_bytes());
                 hasher.finalize().to_vec()
-            } else if is_prod {
-                Vec::new()
             } else {
                 b"sunborn-insecure-dev-cert-signing-secret-change-in-production".to_vec()
             };
@@ -1327,7 +1331,7 @@ impl AppState {
         // 2. Validate Dragonfly cache connectivity if configured or in strict mode
         if cache_backend.eq_ignore_ascii_case("dragonfly") {
             tracing::info!(
-                endpoint = %self.dragonfly_cache.connection_url,
+                endpoint = %sunborn_db::postgres::redact_connection_url(&self.dragonfly_cache.connection_url),
                 "Validating DragonflyDB cache connectivity for production readiness..."
             );
             self.dragonfly_cache.verify_connection().await?;
@@ -1337,7 +1341,7 @@ impl AppState {
         // 3. Validate PostgreSQL database connectivity if configured or in strict mode
         if db_backend.eq_ignore_ascii_case("postgres") {
             tracing::info!(
-                endpoint = %self.postgres_db.connection_url,
+                endpoint = %sunborn_db::postgres::redact_connection_url(&self.postgres_db.connection_url),
                 "Validating PostgreSQL database connectivity for production readiness..."
             );
             self.postgres_db.verify_connection().await?;

@@ -49,6 +49,9 @@ jobs:
       - name: Run Full Unit & Integration Test Suite
         run: cargo test --all-targets --all-features
 
+      - name: Validate Kubernetes Kustomize Manifests
+        run: kubectl kustomize deploy/k8s > /dev/null
+
   documentation-verification:
     name: Documentation Link & Claims Gate
     runs-on: ubuntu-latest

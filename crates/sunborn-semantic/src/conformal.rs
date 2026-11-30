@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -144,8 +143,13 @@ impl TaskStratifiedConformalCalibrator {
 
     /// Record a calibrated observation (similarity of a true equivalent pair)
     pub async fn record_observation(&self, stratum: TaskStratum, similarity: f64) {
+        const MAX_OBSERVATIONS_PER_STRATUM: usize = 10_000;
         let mut data_map = self.calibration_data.write().await;
         let observations = data_map.entry(stratum).or_default();
+        if observations.len() >= MAX_OBSERVATIONS_PER_STRATUM {
+            let excess = observations.len() + 1 - MAX_OBSERVATIONS_PER_STRATUM;
+            observations.drain(..excess);
+        }
         observations.push(similarity);
 
         // Recalibrate empirical quantile when >= 20 observations exist
@@ -169,11 +173,16 @@ impl TaskStratifiedConformalCalibrator {
 /// Online Streaming Out-of-Distribution (OOD) Drift Detector
 /// Uses Welford's algorithm to compute online mean and variance of incoming request similarities.
 /// Detects sudden distribution shift and triggers conservative fail-safe abstention.
+#[derive(Debug, Clone)]
+struct OodRunningStats {
+    count: u64,
+    mean: f64,
+    m2: f64,
+}
+
 #[derive(Clone)]
 pub struct StreamingOODDetector {
-    count: Arc<AtomicU64>,
-    mean: Arc<AtomicU64>, // f64 bits
-    m2: Arc<AtomicU64>,   // f64 bits
+    stats: Arc<std::sync::Mutex<OodRunningStats>>,
     warmup_period: u64,
     drift_sigma_threshold: f64,
 }
@@ -187,9 +196,11 @@ impl Default for StreamingOODDetector {
 impl StreamingOODDetector {
     pub fn new(warmup_period: u64, drift_sigma_threshold: f64) -> Self {
         Self {
-            count: Arc::new(AtomicU64::new(0)),
-            mean: Arc::new(AtomicU64::new(0.0_f64.to_bits())),
-            m2: Arc::new(AtomicU64::new(0.0_f64.to_bits())),
+            stats: Arc::new(std::sync::Mutex::new(OodRunningStats {
+                count: 0,
+                mean: 0.0,
+                m2: 0.0,
+            })),
             warmup_period,
             drift_sigma_threshold,
         }
@@ -197,39 +208,33 @@ impl StreamingOODDetector {
 
     /// Updates running stats with a new incoming candidate similarity and checks for drift
     pub fn observe_and_check_drift(&self, similarity: f64) -> bool {
-        let current_count = self.count.fetch_add(1, Ordering::SeqCst) + 1;
-        let prev_mean = f64::from_bits(self.mean.load(Ordering::SeqCst));
-        let prev_m2 = f64::from_bits(self.m2.load(Ordering::SeqCst));
+        let mut guard = self.stats.lock().unwrap_or_else(|e| e.into_inner());
+        guard.count += 1;
+        let delta = similarity - guard.mean;
+        guard.mean += delta / (guard.count as f64);
+        let delta2 = similarity - guard.mean;
+        guard.m2 += delta * delta2;
 
-        let delta = similarity - prev_mean;
-        let new_mean = prev_mean + delta / (current_count as f64);
-        let delta2 = similarity - new_mean;
-        let new_m2 = prev_m2 + delta * delta2;
-
-        self.mean.store(new_mean.to_bits(), Ordering::SeqCst);
-        self.m2.store(new_m2.to_bits(), Ordering::SeqCst);
-
-        if current_count < self.warmup_period {
+        if guard.count < self.warmup_period {
             return false;
         }
 
-        let variance = new_m2 / (current_count as f64 - 1.0);
+        let variance = guard.m2 / (guard.count as f64 - 1.0);
         let std_dev = variance.sqrt().max(1e-6);
 
         // If current similarity is more than drift_sigma_threshold standard deviations below the mean
-        let z_score = (new_mean - similarity) / std_dev;
+        let z_score = (guard.mean - similarity) / std_dev;
         z_score > self.drift_sigma_threshold
     }
 
     pub fn current_stats(&self) -> (u64, f64, f64) {
-        let count = self.count.load(Ordering::Relaxed);
-        let mean = f64::from_bits(self.mean.load(Ordering::Relaxed));
-        let variance = if count > 1 {
-            f64::from_bits(self.m2.load(Ordering::Relaxed)) / (count as f64 - 1.0)
+        let guard = self.stats.lock().unwrap_or_else(|e| e.into_inner());
+        let variance = if guard.count > 1 {
+            guard.m2 / (guard.count as f64 - 1.0)
         } else {
             0.0
         };
-        (count, mean, variance.sqrt())
+        (guard.count, guard.mean, variance.sqrt())
     }
 }
 

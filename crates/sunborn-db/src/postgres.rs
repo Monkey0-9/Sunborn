@@ -67,6 +67,8 @@ const MIGRATION_0011: &str =
 const MIGRATION_0012: &str =
     include_str!("../../../migrations/0012_durable_erasure_and_learning.sql");
 const MIGRATION_0013: &str = include_str!("../../../migrations/0013_tenant_tier_defaults.sql");
+const MIGRATION_0014: &str = include_str!("../../../migrations/0014_audit_events.sql");
+const MIGRATION_0015: &str = include_str!("../../../migrations/0015_missing_indexes.sql");
 
 /// Outcome of a cluster-wide spend reservation attempt.
 #[derive(Debug, Clone, PartialEq)]
@@ -313,7 +315,7 @@ impl PostgresDatabaseStore {
             .await
         {
             Ok(pool) => {
-                if let Err(err) = self.migrate(&pool).await {
+                if let Err(err) = Self::migrate_pool(pool.clone()).await {
                     tracing::error!(error = %err, "PostgreSQL schema auto-migration failed");
                     if self.strict_durability {
                         let mut cb = self.circuit_breaker.write().await;
@@ -338,95 +340,97 @@ impl PostgresDatabaseStore {
         }
     }
 
-    async fn migrate(&self, pool: &PgPool) -> std::result::Result<(), sqlx::Error> {
-        // Multiple replicas may start simultaneously. Serialize the migration
-        // bookkeeping so two processes cannot both insert the same version.
-        // Acquire an exclusive connection from the pool so that pg_advisory_lock
-        // and pg_advisory_unlock are executed on the exact same backend session,
-        // preventing leaked session advisory locks and mismatched unlock warnings.
+    async fn migrate_pool(pool: PgPool) -> std::result::Result<(), sqlx::Error> {
+        use sqlx::Executor;
+        // Use transaction-scoped advisory lock (`pg_advisory_xact_lock`) inside an
+        // explicit BEGIN/COMMIT transaction on a single acquired connection so
+        // migrations are atomic AND compatible with PgBouncer `pool_mode = transaction`.
         const MIGRATION_LOCK_ID: i64 = 0x0053_554E_424F_524E; // "SUNBORN"
-        let mut lock_conn = pool.acquire().await?;
-        sqlx::query("SELECT pg_advisory_lock($1)")
-            .bind(MIGRATION_LOCK_ID)
-            .execute(&mut *lock_conn)
-            .await?;
-        let result = self.migrate_locked(pool).await;
-        let _ = sqlx::query("SELECT pg_advisory_unlock($1)")
-            .bind(MIGRATION_LOCK_ID)
-            .execute(&mut *lock_conn)
-            .await;
-        drop(lock_conn);
-        result
-    }
+        let mut conn = pool.acquire().await?;
+        (&mut *conn).execute("BEGIN").await?;
 
-    async fn migrate_locked(&self, pool: &PgPool) -> std::result::Result<(), sqlx::Error> {
-        // Authoritative Singular Database Migration Runner (SSOT)
-        sqlx::raw_sql(
-            r#"
-            CREATE TABLE IF NOT EXISTS _sunborn_migrations (
-                version INT PRIMARY KEY,
-                name VARCHAR(255) NOT NULL,
-                checksum VARCHAR(64) NOT NULL,
-                applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            );
-            "#,
-        )
-        .execute(pool)
-        .await?;
-
-        let migrations: &[(i32, &str, &str)] = &[
-            (1, "0001_initial_schema", MIGRATION_0001),
-            (2, "0002_durable_identity_and_keys", MIGRATION_0002),
-            (3, "0003_finops_and_security", MIGRATION_0003),
-            (4, "0004_durable_cache_certificate", MIGRATION_0004),
-            (5, "0005_persistent_epochs_and_dlq", MIGRATION_0005),
-            (6, "0006_durable_outbox_queue", MIGRATION_0006),
-            (7, "0007_distributed_spend_ledger", MIGRATION_0007),
-            (8, "0008_free_tier_quotas", MIGRATION_0008),
-            (9, "0009_cluster_rate_limits", MIGRATION_0009),
-            (10, "0010_financial_precision_micro_units", MIGRATION_0010),
-            (11, "0011_micro_units_non_negative_checks", MIGRATION_0011),
-            (12, "0012_durable_erasure_and_learning", MIGRATION_0012),
-            (13, "0013_tenant_tier_defaults", MIGRATION_0013),
-        ];
-
-        for (version, name, sql) in migrations {
-            let row = sqlx::query("SELECT checksum FROM _sunborn_migrations WHERE version = $1")
-                .bind(version)
-                .fetch_optional(pool)
+        let res: std::result::Result<(), sqlx::Error> = async {
+            sqlx::query("SELECT pg_advisory_xact_lock($1)")
+                .bind(MIGRATION_LOCK_ID)
+                .execute(&mut *conn)
                 .await?;
 
-            if let Some(existing) = row {
-                let recorded_checksum: String = existing.try_get("checksum")?;
-                use sha2::Digest;
-                let expected_checksum = hex::encode(sha2::Sha256::digest(sql.as_bytes()));
-                if recorded_checksum != expected_checksum {
-                    return Err(sqlx::Error::Configuration(format!(
-                        "FATAL: Database migration checksum mismatch on version {version} ({name})! \
-                         Stored checksum: {recorded_checksum}, Current migration source checksum: {expected_checksum}. \
-                         Authoritative database schema drift detected; startup aborted."
-                    ).into()));
-                }
-            } else {
-                tracing::info!(
-                    version = *version,
-                    name = *name,
-                    "Applying authoritative database migration"
-                );
-                sqlx::raw_sql(sql).execute(pool).await?;
-                use sha2::Digest;
-                let checksum = hex::encode(sha2::Sha256::digest(sql.as_bytes()));
-                sqlx::query(
-                    "INSERT INTO _sunborn_migrations (version, name, checksum) VALUES ($1, $2, $3)",
+            (&mut *conn)
+                .execute(
+                    r#"
+                    CREATE TABLE IF NOT EXISTS _sunborn_migrations (
+                        version INT PRIMARY KEY,
+                        name VARCHAR(255) NOT NULL,
+                        checksum VARCHAR(64) NOT NULL,
+                        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    );
+                    "#,
                 )
-                .bind(version)
-                .bind(name)
-                .bind(&checksum)
-                .execute(pool)
                 .await?;
-            }
-        }
 
+            let migrations: &[(i32, &'static str, &'static str)] = &[
+                (1, "0001_initial_schema", MIGRATION_0001),
+                (2, "0002_durable_identity_and_keys", MIGRATION_0002),
+                (3, "0003_finops_and_security", MIGRATION_0003),
+                (4, "0004_durable_cache_certificate", MIGRATION_0004),
+                (5, "0005_persistent_epochs_and_dlq", MIGRATION_0005),
+                (6, "0006_durable_outbox_queue", MIGRATION_0006),
+                (7, "0007_distributed_spend_ledger", MIGRATION_0007),
+                (8, "0008_free_tier_quotas", MIGRATION_0008),
+                (9, "0009_cluster_rate_limits", MIGRATION_0009),
+                (10, "0010_financial_precision_micro_units", MIGRATION_0010),
+                (11, "0011_micro_units_non_negative_checks", MIGRATION_0011),
+                (12, "0012_durable_erasure_and_learning", MIGRATION_0012),
+                (13, "0013_tenant_tier_defaults", MIGRATION_0013),
+                (14, "0014_audit_events", MIGRATION_0014),
+                (15, "0015_missing_indexes", MIGRATION_0015),
+            ];
+
+            for &(version, name, sql) in migrations {
+                let row = sqlx::query("SELECT checksum FROM _sunborn_migrations WHERE version = $1")
+                    .bind(version)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+
+                if let Some(existing) = row {
+                    let recorded_checksum: String = existing.try_get("checksum")?;
+                    use sha2::Digest;
+                    let expected_checksum = hex::encode(sha2::Sha256::digest(sql.as_bytes()));
+                    if recorded_checksum != expected_checksum {
+                        return Err(sqlx::Error::Configuration(format!(
+                            "FATAL: Database migration checksum mismatch on version {version} ({name})! \
+                             Stored checksum: {recorded_checksum}, Current migration source checksum: {expected_checksum}. \
+                             Authoritative database schema drift detected; startup aborted."
+                        ).into()));
+                    }
+                } else {
+                    tracing::info!(
+                        version,
+                        name,
+                        "Applying authoritative database migration"
+                    );
+                    (&mut *conn).execute(sql).await?;
+                    use sha2::Digest;
+                    let checksum = hex::encode(sha2::Sha256::digest(sql.as_bytes()));
+                    sqlx::query(
+                        "INSERT INTO _sunborn_migrations (version, name, checksum) VALUES ($1, $2, $3)",
+                    )
+                    .bind(version)
+                    .bind(name)
+                    .bind(&checksum)
+                    .execute(&mut *conn)
+                    .await?;
+                }
+            }
+            Ok(())
+        }
+        .await;
+
+        if let Err(err) = res {
+            let _ = (&mut *conn).execute("ROLLBACK").await;
+            return Err(err);
+        }
+        (&mut *conn).execute("COMMIT").await?;
         Ok(())
     }
 
@@ -552,9 +556,7 @@ impl PostgresDatabaseStore {
         };
 
         let would_commit_micro = committed_micro + estimated_micro;
-        if committed_micro >= ceiling_micro
-            || (committed_micro > 0 && would_commit_micro > ceiling_micro)
-        {
+        if committed_micro >= ceiling_micro || would_commit_micro > ceiling_micro {
             // Rolling back also releases the advisory lock.
             return SpendReservationOutcome::Denied {
                 committed: (would_commit_micro as f64) / 1_000_000.0,
@@ -721,6 +723,10 @@ impl PostgresDatabaseStore {
         let pool = self.get_pool().await.ok_or_else(|| {
             SunbornError::database("PostgreSQL connection pool unavailable for tenant quota")
         })?;
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(|e| SunbornError::database(e.to_string()))?;
         sqlx::query(
             "INSERT INTO tenant_quota_limits (tenant_id, tier, daily_requests, monthly_requests, updated_at)
              VALUES ($1, $2, $3, $4, NOW())
@@ -734,13 +740,16 @@ impl PostgresDatabaseStore {
         .bind(&limits.tier)
         .bind(limits.daily_requests as i64)
         .bind(limits.monthly_requests as i64)
-        .execute(&pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| SunbornError::database(e.to_string()))?;
         sqlx::query("UPDATE tenants SET tier = $2 WHERE id = $1")
             .bind(&limits.tenant_id)
             .bind(&limits.tier)
-            .execute(&pool)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| SunbornError::database(e.to_string()))?;
+        tx.commit()
             .await
             .map_err(|e| SunbornError::database(e.to_string()))?;
         Ok(())
@@ -1792,12 +1801,27 @@ impl DatabaseStore for PostgresDatabaseStore {
 
     async fn increment_hit_count(&self, key: &str) -> Result<()> {
         if let Some(pool) = self.get_pool().await {
-            let _ = sqlx::query(
-                "UPDATE durable_cache_entries SET hit_count = hit_count + 1, last_accessed_at = NOW() WHERE key = $1"
+            if let Err(err) = sqlx::query(
+                "UPDATE durable_cache_entries SET hit_count = hit_count + 1, last_accessed_at = NOW() WHERE key = $1",
             )
             .bind(key)
             .execute(&pool)
-            .await;
+            .await
+            {
+                tracing::error!(error = %err, key = %key, "PostgreSQL increment_hit_count failed");
+                let mut cb = self.circuit_breaker.write().await;
+                cb.record_failure();
+                if self.strict_durability {
+                    return Err(SunbornError::database(format!(
+                        "PostgreSQL increment_hit_count failed: {}",
+                        err
+                    )));
+                }
+            }
+        } else if self.strict_durability {
+            return Err(SunbornError::database(
+                "PostgreSQL connection pool unavailable; fail-closed durability enforced",
+            ));
         }
         self.fallback_store.increment_hit_count(key).await
     }
@@ -2303,105 +2327,51 @@ impl DatabaseStore for PostgresDatabaseStore {
     async fn delete_tenant_data(&self, tenant_id: &str) -> Result<usize> {
         let mut pg_deleted = 0;
         if let Some(pool) = self.get_pool().await {
-            // 1. Delete durable cache entries
-            let cache_res = sqlx::query("DELETE FROM durable_cache_entries WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "PostgreSQL delete durable_cache_entries failed");
-                    SunbornError::database(format!(
-                        "PostgreSQL delete durable_cache_entries failed: {err}"
-                    ))
-                })?;
-            pg_deleted += cache_res.rows_affected() as usize;
+            let mut tx = pool.begin().await.map_err(|err| {
+                tracing::error!(error = %err, "PostgreSQL begin delete_tenant_data tx failed");
+                SunbornError::database(format!("PostgreSQL begin transaction failed: {err}"))
+            })?;
 
-            // 2. Delete tenant wrapped keys (cryptographic shredding at rest)
-            let keys_res = sqlx::query("DELETE FROM tenant_wrapped_keys WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "PostgreSQL delete tenant_wrapped_keys failed");
-                    SunbornError::database(format!(
-                        "PostgreSQL delete tenant_wrapped_keys failed: {err}"
-                    ))
-                })?;
-            pg_deleted += keys_res.rows_affected() as usize;
+            // Child tables deleted before `tenants` in a single atomic transaction.
+            const TENANT_TABLES: &[(&str, &str)] = &[
+                ("durable_cache_entries", "tenant_id"),
+                ("tenant_wrapped_keys", "tenant_id"),
+                ("tenant_encryption_keys", "tenant_id"),
+                ("api_credentials", "tenant_id"),
+                ("finops_ledger", "tenant_id"),
+                ("spend_reservations", "tenant_id"),
+                ("spend_ledger_entries", "tenant_id"),
+                ("spend_tenant_ceilings", "tenant_id"),
+                ("tenant_quota_usage", "tenant_id"),
+                ("tenant_quota_limits", "tenant_id"),
+                ("tenant_rate_limit_buckets", "tenant_id"),
+                ("outbox_events", "tenant_id"),
+                ("outbox_dlq", "tenant_id"),
+                ("decision_records", "tenant_id"),
+                ("learning_feedback_events", "tenant_id"),
+                ("knowledge_sources", "tenant_id"),
+                ("applications", "tenant_id"),
+                ("invalidation_outbox", "tenant_id"),
+                ("tenants", "id"),
+            ];
 
-            // 3. Delete tenant API credentials
-            let creds_res = sqlx::query("DELETE FROM api_credentials WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "PostgreSQL delete api_credentials failed");
-                    SunbornError::database(format!(
-                        "PostgreSQL delete api_credentials failed: {err}"
-                    ))
-                })?;
-            pg_deleted += creds_res.rows_affected() as usize;
+            for (table, col) in TENANT_TABLES {
+                let sql = format!("DELETE FROM {table} WHERE {col} = $1");
+                let res = sqlx::query(&sql)
+                    .bind(tenant_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|err| {
+                        tracing::error!(error = %err, table = *table, "PostgreSQL delete failed");
+                        SunbornError::database(format!("PostgreSQL delete {table} failed: {err}"))
+                    })?;
+                pg_deleted += res.rows_affected() as usize;
+            }
 
-            // 4. Delete tenant root record
-            let tenant_res = sqlx::query("DELETE FROM tenants WHERE id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "PostgreSQL delete tenants failed");
-                    SunbornError::database(format!("PostgreSQL delete tenants failed: {err}"))
-                })?;
-            pg_deleted += tenant_res.rows_affected() as usize;
-
-            // 5. Delete tenant FinOps ledger records
-            let _ = sqlx::query("DELETE FROM finops_ledger WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 5b. Delete tenant quota limits and usage windows
-            let _ = sqlx::query("DELETE FROM tenant_quota_usage WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-            let _ = sqlx::query("DELETE FROM tenant_quota_limits WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-            let _ = sqlx::query("DELETE FROM tenant_rate_limit_buckets WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 6. Delete tenant outbox events
-            let _ = sqlx::query("DELETE FROM outbox_events WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 7. Delete tenant decision records
-            let _ = sqlx::query("DELETE FROM decision_records WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 8. Delete tenant knowledge sources (cascades to document_versions and dependency_edges)
-            let _ = sqlx::query("DELETE FROM knowledge_sources WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 9. Delete tenant applications
-            let _ = sqlx::query("DELETE FROM applications WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
-
-            // 10. Delete tenant invalidation outbox
-            let _ = sqlx::query("DELETE FROM invalidation_outbox WHERE tenant_id = $1")
-                .bind(tenant_id)
-                .execute(&pool)
-                .await;
+            tx.commit().await.map_err(|err| {
+                tracing::error!(error = %err, "PostgreSQL commit delete_tenant_data tx failed");
+                SunbornError::database(format!("PostgreSQL commit transaction failed: {err}"))
+            })?;
         } else if self.strict_durability {
             return Err(sunborn_core::SunbornError::database(
                 "PostgreSQL connection pool unavailable; fail-closed durability enforced",
@@ -2418,70 +2388,32 @@ impl DatabaseStore for PostgresDatabaseStore {
     async fn count_tenant_entries(&self, tenant_id: &str) -> Result<usize> {
         let mut pg_count = 0;
         if let Some(pool) = self.get_pool().await {
-            // Count cache entries
-            let cache_row: (i64,) =
-                sqlx::query_as("SELECT COUNT(*) FROM durable_cache_entries WHERE tenant_id = $1")
+            const COUNT_TABLES: &[(&str, &str)] = &[
+                ("durable_cache_entries", "tenant_id"),
+                ("tenants", "id"),
+                ("tenant_wrapped_keys", "tenant_id"),
+                ("tenant_encryption_keys", "tenant_id"),
+                ("api_credentials", "tenant_id"),
+                ("tenant_quota_limits", "tenant_id"),
+                ("tenant_quota_usage", "tenant_id"),
+                ("tenant_rate_limit_buckets", "tenant_id"),
+                ("learning_feedback_events", "tenant_id"),
+                ("spend_reservations", "tenant_id"),
+                ("spend_ledger_entries", "tenant_id"),
+                ("spend_tenant_ceilings", "tenant_id"),
+                ("outbox_dlq", "tenant_id"),
+            ];
+            for (table, col) in COUNT_TABLES {
+                let sql = format!("SELECT COUNT(*) FROM {table} WHERE {col} = $1");
+                let row: (i64,) = sqlx::query_as(&sql)
                     .bind(tenant_id)
                     .fetch_one(&pool)
                     .await
                     .map_err(|err| {
-                        SunbornError::database(format!(
-                            "PostgreSQL count durable_cache_entries failed: {err}"
-                        ))
+                        SunbornError::database(format!("PostgreSQL count {table} failed: {err}"))
                     })?;
-            pg_count += cache_row.0 as usize;
-
-            // Count tenant records
-            let tenant_row: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM tenants WHERE id = $1")
-                .bind(tenant_id)
-                .fetch_one(&pool)
-                .await
-                .map_err(|err| {
-                    SunbornError::database(format!("PostgreSQL count tenants failed: {err}"))
-                })?;
-            pg_count += tenant_row.0 as usize;
-
-            // Count wrapped keys
-            let keys_row: (i64,) =
-                sqlx::query_as("SELECT COUNT(*) FROM tenant_wrapped_keys WHERE tenant_id = $1")
-                    .bind(tenant_id)
-                    .fetch_one(&pool)
-                    .await
-                    .map_err(|err| {
-                        SunbornError::database(format!(
-                            "PostgreSQL count tenant_wrapped_keys failed: {err}"
-                        ))
-                    })?;
-            pg_count += keys_row.0 as usize;
-
-            // Count active credentials
-            let creds_row: (i64,) =
-                sqlx::query_as("SELECT COUNT(*) FROM api_credentials WHERE tenant_id = $1")
-                    .bind(tenant_id)
-                    .fetch_one(&pool)
-                    .await
-                    .map_err(|err| {
-                        SunbornError::database(format!(
-                            "PostgreSQL count api_credentials failed: {err}"
-                        ))
-                    })?;
-            pg_count += creds_row.0 as usize;
-
-            // Count quota limits and usage windows. A failed quota delete must
-            // surface as a residual rather than a clean erasure report.
-            let quota_row: (i64,) = sqlx::query_as(
-                "SELECT
-                   (SELECT COUNT(*) FROM tenant_quota_limits WHERE tenant_id = $1)
-                 + (SELECT COUNT(*) FROM tenant_quota_usage WHERE tenant_id = $1)
-                 + (SELECT COUNT(*) FROM tenant_rate_limit_buckets WHERE tenant_id = $1)",
-            )
-            .bind(tenant_id)
-            .fetch_one(&pool)
-            .await
-            .map_err(|err| {
-                SunbornError::database(format!("PostgreSQL count tenant quota rows failed: {err}"))
-            })?;
-            pg_count += quota_row.0 as usize;
+                pg_count += row.0 as usize;
+            }
         } else if self.strict_durability {
             return Err(sunborn_core::SunbornError::database(
                 "PostgreSQL connection pool unavailable; fail-closed durability enforced",

@@ -11,9 +11,16 @@ pub struct RadixRoutePayload {
 
 pub async fn radix_route(
     State(state): State<AppState>,
+    Extension(sec_ctx): Extension<SecurityContext>,
     Json(payload): Json<RadixRoutePayload>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, AppError> {
+    if !sec_ctx.is_authenticated {
+        return Err(SunbornError::unauthorized("Authentication required").into());
+    }
     if let (Some(prefix), Some(node)) = (&payload.warm_prefix, &payload.warm_node) {
+        if !sec_ctx.is_admin {
+            return Err(SunbornError::forbidden("Admin required to warm radix prefixes").into());
+        }
         state.radix_router.warm_prefix(prefix, node);
     }
 
@@ -26,13 +33,13 @@ pub async fn radix_route(
     };
     let savings_pct_rounded = (savings_pct * 10.0).round() / 10.0;
 
-    Json(json!({
+    Ok(Json(json!({
         "selected_node": decision.selected_node,
         "is_kv_affinity_hit": decision.is_kv_affinity_hit,
         "matched_tokens": decision.matched_tokens,
         "total_estimated_tokens": total_est_tokens,
         "estimated_prefill_savings_pct": savings_pct_rounded
-    }))
+    })))
 }
 
 pub async fn radix_inspect(State(_state): State<AppState>) -> impl IntoResponse {
@@ -126,8 +133,12 @@ pub struct SpeculativePredictPayload {
 
 pub async fn predict_speculative(
     State(state): State<AppState>,
+    Extension(sec_ctx): Extension<SecurityContext>,
     Json(payload): Json<SpeculativePredictPayload>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, AppError> {
+    if !sec_ctx.is_authenticated {
+        return Err(SunbornError::unauthorized("Authentication required").into());
+    }
     if let Some(next_action) = &payload.record_transition_to {
         state
             .predictive_engine
@@ -137,12 +148,12 @@ pub async fn predict_speculative(
         .predictive_engine
         .predict_next(&payload.current_action);
 
-    // Actively warm speculative intent entries into the exact cache tier
+    // Actively warm speculative intent entries into the tenant-namespaced cache tier
     let mut warmed_count = 0;
     for pred in &predictions {
         let warm_key = format!(
-            "prefetch::{}:{}",
-            payload.current_action, pred.predicted_action
+            "sunborn:{}:prefetch::{}:{}",
+            sec_ctx.tenant_id.0, payload.current_action, pred.predicted_action
         );
         let mut entry = CacheEntry::new(
             warm_key,
@@ -150,6 +161,7 @@ pub async fn predict_speculative(
             Some(300), // 5 min speculative TTL
         );
         entry.metadata = json!({
+            "tenant_id": sec_ctx.tenant_id.0,
             "speculative_prefetch": true,
             "origin_action": payload.current_action,
             "predicted_action": pred.predicted_action,
@@ -163,12 +175,12 @@ pub async fn predict_speculative(
         }
     }
 
-    Json(json!({
+    Ok(Json(json!({
         "current_action": payload.current_action,
         "predictions": predictions,
         "speculative_cache_warmed": warmed_count > 0,
         "warmed_entries_count": warmed_count,
-    }))
+    })))
 }
 
 pub async fn get_cluster_sync_status(State(state): State<AppState>) -> impl IntoResponse {

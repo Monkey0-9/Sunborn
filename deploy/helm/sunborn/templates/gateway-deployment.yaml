@@ -99,9 +99,9 @@ spec:
         - name: tmp
           emptyDir: {}
         - name: wal
-          {{- if and .Values.gateway.persistence .Values.gateway.persistence.enabled }}
+          {{- if and .Values.gateway.persistence .Values.gateway.persistence.enabled .Values.gateway.persistence.existingClaim }}
           persistentVolumeClaim:
-            claimName: {{ default (printf "%s-wal" (include "sunborn.fullname" .)) .Values.gateway.persistence.existingClaim }}
+            claimName: {{ .Values.gateway.persistence.existingClaim }}
           {{- else }}
           emptyDir: {}
           {{- end }}

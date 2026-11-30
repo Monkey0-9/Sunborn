@@ -141,11 +141,22 @@ impl VertexAiProvider {
         }
     }
 
-    pub fn target_url(&self, model: &str) -> String {
-        format!(
+    pub fn target_url(&self, model: &str) -> Result<String> {
+        if model.is_empty()
+            || model.contains("..")
+            || !model
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err(SunbornError::invalid_payload(format!(
+                "Invalid Vertex AI model identifier: '{}'",
+                model
+            )));
+        }
+        Ok(format!(
             "https://{}-aiplatform.googleapis.com/v1/projects/{}/locations/{}/publishers/google/models/{}:generateContent",
             self.location, self.project_id, self.location, model
-        )
+        ))
     }
 }
 
@@ -153,17 +164,44 @@ impl VertexAiProvider {
 impl LlmOriginProvider for VertexAiProvider {
     async fn execute(&self, req: &RequestEnvelope) -> Result<OriginExecutionResult> {
         let start = Instant::now();
-        let url = self.target_url(&req.model);
-        let mut payload = serde_json::json!({
-            "contents": [{
+        let url = self.target_url(&req.model)?;
+        let contents: Vec<serde_json::Value> = if !req.messages.is_empty() {
+            req.messages
+                .iter()
+                .filter(|m| m.role != "system")
+                .map(|m| {
+                    let role = if m.role == "assistant" {
+                        "model"
+                    } else {
+                        "user"
+                    };
+                    serde_json::json!({
+                        "role": role,
+                        "parts": [{ "text": m.content.as_deref().unwrap_or("") }]
+                    })
+                })
+                .collect()
+        } else {
+            vec![serde_json::json!({
                 "role": "user",
                 "parts": [{ "text": req.prompt }]
-            }]
-        });
+            })]
+        };
+        let mut payload = serde_json::json!({ "contents": contents });
         if let Some(sys) = &req.system_prompt {
             payload["systemInstruction"] = serde_json::json!({
                 "parts": [{ "text": sys }]
             });
+        }
+        let mut gen_cfg = serde_json::Map::new();
+        if let Some(temp) = req.temperature {
+            gen_cfg.insert("temperature".to_string(), serde_json::json!(temp));
+        }
+        if let Some(max_tok) = req.max_tokens {
+            gen_cfg.insert("maxOutputTokens".to_string(), serde_json::json!(max_tok));
+        }
+        if !gen_cfg.is_empty() {
+            payload["generationConfig"] = serde_json::Value::Object(gen_cfg);
         }
 
         let resp = self
@@ -244,14 +282,41 @@ impl LlmOriginProvider for BedrockConverseProvider {
     async fn execute(&self, req: &RequestEnvelope) -> Result<OriginExecutionResult> {
         let start = Instant::now();
         let url = self.target_url(&req.model);
-        let mut payload = serde_json::json!({
-            "messages": [{
+        let messages: Vec<serde_json::Value> = if !req.messages.is_empty() {
+            req.messages
+                .iter()
+                .filter(|m| m.role != "system")
+                .map(|m| {
+                    let role = if m.role == "assistant" {
+                        "assistant"
+                    } else {
+                        "user"
+                    };
+                    serde_json::json!({
+                        "role": role,
+                        "content": [{ "text": m.content.as_deref().unwrap_or("") }]
+                    })
+                })
+                .collect()
+        } else {
+            vec![serde_json::json!({
                 "role": "user",
                 "content": [{ "text": req.prompt }]
-            }]
-        });
+            })]
+        };
+        let mut payload = serde_json::json!({ "messages": messages });
         if let Some(sys) = &req.system_prompt {
             payload["system"] = serde_json::json!([{ "text": sys }]);
+        }
+        let mut inf_cfg = serde_json::Map::new();
+        if let Some(temp) = req.temperature {
+            inf_cfg.insert("temperature".to_string(), serde_json::json!(temp));
+        }
+        if let Some(max_tok) = req.max_tokens {
+            inf_cfg.insert("maxTokens".to_string(), serde_json::json!(max_tok));
+        }
+        if !inf_cfg.is_empty() {
+            payload["inferenceConfig"] = serde_json::Value::Object(inf_cfg);
         }
 
         let resp = self
@@ -345,7 +410,7 @@ mod tests {
         );
         let vertex = VertexAiProvider::new("my-proj", "us-central1", "tok");
         assert_eq!(
-            vertex.target_url("gemini-1.5-pro"),
+            vertex.target_url("gemini-1.5-pro").unwrap(),
             "https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1/publishers/google/models/gemini-1.5-pro:generateContent"
         );
         let bedrock = BedrockConverseProvider::new("us-east-1", "tok");

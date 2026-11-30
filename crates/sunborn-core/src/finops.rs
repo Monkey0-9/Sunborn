@@ -300,12 +300,12 @@ impl MicroPaise {
 
     #[inline]
     pub fn try_from_usd(usd: f64, inr_per_usd: f64) -> crate::error::Result<Self> {
-        let rate = if inr_per_usd.is_finite() && inr_per_usd > 0.0 {
-            inr_per_usd
-        } else {
-            Self::DEFAULT_INR_PER_USD
-        };
-        Self::try_from_inr(usd * rate)
+        if !inr_per_usd.is_finite() || inr_per_usd <= 0.0 {
+            return Err(crate::error::SunbornError::invalid_payload(format!(
+                "invalid INR/USD exchange rate: {inr_per_usd}"
+            )));
+        }
+        Self::try_from_inr(usd * inr_per_usd)
     }
 
     #[inline]
@@ -599,7 +599,7 @@ impl SpendVelocityController {
         }
 
         let total_committed = committed_before + estimated_cost;
-        if committed_before > 0.0 && total_committed > ceiling {
+        if total_committed > ceiling {
             return Err((total_committed, ceiling));
         }
 

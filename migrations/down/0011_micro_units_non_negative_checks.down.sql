@@ -1,0 +1,3 @@
+ALTER TABLE spend_tenant_ceilings DROP CONSTRAINT IF EXISTS spend_tenant_ceilings_ceiling_micro_units_non_negative;
+ALTER TABLE spend_ledger_entries DROP CONSTRAINT IF EXISTS spend_ledger_entries_amount_micro_units_non_negative;
+ALTER TABLE spend_reservations DROP CONSTRAINT IF EXISTS spend_reservations_amount_micro_units_non_negative;

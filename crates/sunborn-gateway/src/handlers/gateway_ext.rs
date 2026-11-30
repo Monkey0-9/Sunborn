@@ -183,7 +183,21 @@ pub async fn list_mcp_servers(
     if !sec_ctx.is_authenticated {
         return Err(SunbornError::unauthorized("Authentication required").into());
     }
-    Ok(Json(json!({ "servers": state.mcp_gateway.list_servers() })))
+    let servers: Vec<serde_json::Value> = state
+        .mcp_gateway
+        .list_servers()
+        .into_iter()
+        .map(|s| {
+            let mut v = serde_json::to_value(&s).unwrap_or_default();
+            if !sec_ctx.is_admin {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.remove("endpoint_url");
+                }
+            }
+            v
+        })
+        .collect();
+    Ok(Json(json!({ "servers": servers })))
 }
 
 pub async fn register_mcp_server(
@@ -222,7 +236,21 @@ pub async fn list_a2a_agents(
     if !sec_ctx.is_authenticated {
         return Err(SunbornError::unauthorized("Authentication required").into());
     }
-    Ok(Json(json!({ "agents": state.a2a_gateway.list_agents() })))
+    let agents: Vec<serde_json::Value> = state
+        .a2a_gateway
+        .list_agents()
+        .into_iter()
+        .map(|a| {
+            let mut v = serde_json::to_value(&a).unwrap_or_default();
+            if !sec_ctx.is_admin {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.remove("endpoint_url");
+                }
+            }
+            v
+        })
+        .collect();
+    Ok(Json(json!({ "agents": agents })))
 }
 
 pub async fn register_a2a_agent(
@@ -243,9 +271,7 @@ pub async fn a2a_send_task(
     Extension(sec_ctx): Extension<SecurityContext>,
     Json(req): Json<A2aTaskRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    if !sec_ctx.is_authenticated {
-        return Err(SunbornError::unauthorized("Authentication required").into());
-    }
+    sec_ctx.require_admin().map_err(SunbornError::forbidden)?;
     let resp = state
         .a2a_gateway
         .send_task(req)

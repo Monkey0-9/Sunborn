@@ -31,7 +31,6 @@ pub struct A2aTaskRequest {
 #[derive(Clone)]
 pub struct A2aGateway {
     agents: Arc<RwLock<HashMap<String, AgentCard>>>,
-    client: reqwest::Client,
 }
 
 impl Default for A2aGateway {
@@ -42,14 +41,8 @@ impl Default for A2aGateway {
 
 impl A2aGateway {
     pub fn new() -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(5))
-            .build()
-            .unwrap_or_default();
         Self {
             agents: Arc::new(RwLock::new(HashMap::new())),
-            client,
         }
     }
 
@@ -106,8 +99,13 @@ impl A2aGateway {
             "params": { "message": req.input }
         });
 
-        let resp = self
-            .client
+        let (_parsed_url, pinned_client) = crate::mcp_gateway::McpGateway::build_pinned_client(
+            &card.endpoint_url,
+            Duration::from_secs(30),
+        )
+        .await?;
+
+        let resp = pinned_client
             .post(&card.endpoint_url)
             .json(&payload)
             .send()

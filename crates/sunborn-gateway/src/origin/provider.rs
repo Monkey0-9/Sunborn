@@ -361,8 +361,9 @@ impl LlmOriginProvider for HttpLlmOriginProvider {
         let (tx, rx) = tokio::sync::mpsc::channel(64);
         let fallback_model = req.model.clone();
         tokio::spawn(async move {
+            const MAX_SSE_LINE_BYTES: usize = 2 * 1024 * 1024;
             let mut byte_stream = resp.bytes_stream();
-            let mut line_buf = String::new();
+            let mut raw_buf: Vec<u8> = Vec::new();
             while let Some(item) = byte_stream.next().await {
                 let bytes = match item {
                     Ok(b) => b,
@@ -376,10 +377,18 @@ impl LlmOriginProvider for HttpLlmOriginProvider {
                         return;
                     }
                 };
-                line_buf.push_str(&String::from_utf8_lossy(&bytes));
-                while let Some(pos) = line_buf.find('\n') {
-                    let raw_line = line_buf[..pos].trim_end_matches('\r').to_string();
-                    line_buf.drain(..=pos);
+                if raw_buf.len().saturating_add(bytes.len()) > MAX_SSE_LINE_BYTES {
+                    let _ = tx
+                        .send(Err(SunbornError::origin(
+                            "Upstream SSE line exceeded 2 MiB buffer limit",
+                        )))
+                        .await;
+                    return;
+                }
+                raw_buf.extend_from_slice(&bytes);
+                while let Some(pos) = raw_buf.iter().position(|&b| b == b'\n') {
+                    let line_bytes: Vec<u8> = raw_buf.drain(..=pos).collect();
+                    let raw_line = String::from_utf8_lossy(&line_bytes);
                     let trimmed = raw_line.trim();
                     if trimmed.is_empty() || trimmed.starts_with(':') {
                         continue;
@@ -469,13 +478,7 @@ impl LlmOriginProvider for HttpLlmOriginProvider {
         }
 
         match req.send().await {
-            Ok(resp)
-                if resp.status().is_success()
-                    || resp.status().as_u16() == 401
-                    || resp.status().as_u16() == 404 =>
-            {
-                Ok(())
-            }
+            Ok(resp) if resp.status().is_success() => Ok(()),
             Ok(resp) => Err(SunbornError::origin(format!(
                 "LLM Origin endpoint at {} returned error status: {}",
                 url,

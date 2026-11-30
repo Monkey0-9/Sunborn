@@ -52,8 +52,11 @@ pub async fn security_evaluate(
 pub async fn security_audit(
     State(state): State<AppState>,
     Extension(sec_ctx): Extension<SecurityContext>,
-) -> impl IntoResponse {
-    let records = state.db.scan_cache_entries(10, 0).await.unwrap_or_default();
+) -> Result<impl IntoResponse, AppError> {
+    if !sec_ctx.is_authenticated {
+        return Err(SunbornError::unauthorized("Authentication required").into());
+    }
+    let records = state.db.scan_cache_entries(50, 0).await.unwrap_or_default();
     let mut audit_events = Vec::new();
 
     audit_events.push(json!({
@@ -65,7 +68,11 @@ pub async fn security_audit(
         "time": "Just now"
     }));
 
-    for rec in records.iter().take(3) {
+    for rec in records
+        .iter()
+        .filter(|r| sec_ctx.is_admin || r.tenant_id == sec_ctx.tenant_id.0)
+        .take(3)
+    {
         audit_events.push(json!({
             "id": format!("sec_{}", Uuid::new_v4().to_string().chars().take(8).collect::<String>()),
             "event": "DURABLE_CACHE_RECORD",
@@ -76,10 +83,10 @@ pub async fn security_audit(
         }));
     }
 
-    Json(json!({
+    Ok(Json(json!({
         "tenant_id": sec_ctx.tenant_id.0,
         "events": audit_events
-    }))
+    })))
 }
 
 // -----------------------------------------------------------------------------

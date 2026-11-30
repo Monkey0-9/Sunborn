@@ -93,10 +93,10 @@ async function handleProxy(req: NextRequest, context: RouteContext) {
   }
 
   // Enforce the same 4 MiB request body cap the gateway applies
-  // (DefaultBodyLimit in crates/sunborn-gateway/src/lib.rs). Rejecting here
-  // avoids streaming an oversized body to the gateway only to have it refuse it.
+  // (DefaultBodyLimit in crates/sunborn-gateway/src/lib.rs), including chunked requests.
+  const MAX_BODY_BYTES = 4 * 1024 * 1024;
   const contentLength = Number(req.headers.get("content-length") || "0");
-  if (contentLength > 4 * 1024 * 1024) {
+  if (contentLength > MAX_BODY_BYTES) {
     return NextResponse.json(
       { error: "PAYLOAD_TOO_LARGE", detail: "Request body exceeds maximum permitted 4MB limit." },
       { status: 413 }
@@ -108,8 +108,27 @@ async function handleProxy(req: NextRequest, context: RouteContext) {
   let body: BodyInit | undefined = undefined;
 
   try {
-    if (["POST", "PUT", "PATCH"].includes(req.method)) {
-      body = await req.text();
+    if (["POST", "PUT", "PATCH"].includes(req.method) && req.body) {
+      const reader = req.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_BODY_BYTES) {
+            await reader.cancel();
+            clearTimeout(timeoutId);
+            return NextResponse.json(
+              { error: "PAYLOAD_TOO_LARGE", detail: "Request body exceeds maximum permitted 4MB limit." },
+              { status: 413 }
+            );
+          }
+          chunks.push(value);
+        }
+      }
+      body = Buffer.concat(chunks);
     }
 
     const gatewayRes = await fetch(targetUrl.toString(), {
@@ -171,7 +190,7 @@ async function handleProxy(req: NextRequest, context: RouteContext) {
     return NextResponse.json(
       {
         error: "GATEWAY_CONNECTION_FAILED",
-        detail: `Next.js Server-Side BFF failed to connect to Sunborn Gateway at ${GATEWAY_URL}: ${err.message}`,
+        detail: "Next.js Server-Side BFF failed to connect to Sunborn Gateway.",
       },
       { status: 502 }
     );
@@ -181,4 +200,7 @@ async function handleProxy(req: NextRequest, context: RouteContext) {
 export const GET = handleProxy;
 export const POST = handleProxy;
 export const PUT = handleProxy;
+export const PATCH = handleProxy;
 export const DELETE = handleProxy;
+export const HEAD = handleProxy;
+export const OPTIONS = handleProxy;

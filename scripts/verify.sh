@@ -125,7 +125,7 @@ echo "[12/12] Strict Documentation, Hygiene & Attestation CLI Verification..."
 "${PYTHON_BIN}" scripts/verify_doc_paths.py --strict
 "${PYTHON_BIN}" scripts/check_launch_docs.py
 "${PYTHON_BIN}" scripts/check_runbook_endpoints.py
-cargo run -p sunborn-verify -- --help > /dev/null
+"${CARGO_BIN}" run -p sunborn-verify -- --help > /dev/null
 
 echo ""
 echo "========================================================================"

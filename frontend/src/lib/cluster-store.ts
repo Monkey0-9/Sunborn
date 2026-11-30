@@ -9,6 +9,7 @@ export interface ClusterState {
   currency: CurrencyMode;
   circuitBreaker: CircuitBreakerState;
   byokApiKey: string | null;
+  activeTenant: string;
   vectorEpoch: number;
   isSimulated: boolean;
 }
@@ -18,6 +19,7 @@ const DEFAULT_STATE: ClusterState = {
   currency: "INR",
   circuitBreaker: "CLOSED",
   byokApiKey: null,
+  activeTenant: "tenant-enterprise-fintech",
   vectorEpoch: 4192,
   isSimulated: false,
 };
@@ -69,6 +71,14 @@ export function setByokApiKey(key: string | null): void {
   const sanitized = key && key.trim().length > 0 ? key.trim() : null;
   if (currentState.byokApiKey !== sanitized) {
     currentState = { ...currentState, byokApiKey: sanitized };
+    notify();
+  }
+}
+
+export function setActiveTenant(tenant: string): void {
+  const normalized = tenant.trim();
+  if (normalized.length > 0 && currentState.activeTenant !== normalized) {
+    currentState = { ...currentState, activeTenant: normalized };
     notify();
   }
 }

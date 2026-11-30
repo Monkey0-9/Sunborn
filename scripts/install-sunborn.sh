@@ -59,6 +59,7 @@ fi
 SMOKE_PORT="${SUNBORN_SMOKE_PORT:-18081}"
 SMOKE_LOG="${DATA_DIR}/install-smoke.log"
 SUNBORN_ENV=development HOST=127.0.0.1 PORT="${SMOKE_PORT}" \
+    SUNBORN_DB_BACKEND=memory SUNBORN_CACHE_BACKEND=memory SUNBORN_VECTOR_BACKEND=memory \
     "${INSTALL_DIR}/sunborn-gateway" >"${SMOKE_LOG}" 2>&1 &
 SMOKE_PID=$!
 SMOKE_OK=0
@@ -79,6 +80,7 @@ else
     tail -n 15 "${SMOKE_LOG}" || true
     echo "[-] Installation copied the binary but could not verify it. Run:"
     echo "      ${INSTALL_DIR}/sunborn-gateway doctor"
+    exit 1
 fi
 
 echo "=========================================================="

@@ -21,6 +21,8 @@ pub struct QuarantinePool {
 }
 
 impl QuarantinePool {
+    pub const MAX_ENTRIES: usize = 50_000;
+
     pub fn new() -> Self {
         Self {
             entries: Arc::new(DashMap::new()),
@@ -28,6 +30,16 @@ impl QuarantinePool {
     }
 
     pub fn quarantine(&self, entry: QuarantineEntry) {
+        if self.entries.len() >= Self::MAX_ENTRIES {
+            if let Some(oldest_key) = self
+                .entries
+                .iter()
+                .min_by_key(|kv| kv.value().quarantined_at)
+                .map(|kv| kv.key().clone())
+            {
+                self.entries.remove(&oldest_key);
+            }
+        }
         self.entries.insert(entry.key.clone(), entry);
     }
 

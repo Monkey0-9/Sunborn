@@ -105,7 +105,12 @@ impl ExecutionCacheStore for MemoryExecutionCacheStore {
         ttl_secs: Option<u64>,
     ) -> Result<(), SunbornError> {
         let key = Self::key(tenant_id, signature);
-        let expires_at = ttl_secs.map(|s| Utc::now() + Duration::seconds(s as i64));
+        let expires_at = ttl_secs.map(|s| {
+            let clamped = i64::try_from(s)
+                .unwrap_or(i64::MAX / 1000)
+                .min(31_536_000 * 10);
+            Utc::now() + Duration::seconds(clamped)
+        });
         let entry = CacheEntry {
             result: result.clone(),
             expires_at,
@@ -235,75 +240,98 @@ impl PersistentExecutionCacheStore {
         }
     }
 
-    fn append_wal(&self, record: &WalExecutionRecord) -> Result<(), SunbornError> {
-        if let Some(parent) = self.wal_path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| {
-                SunbornError::internal(format!("Failed to create execution WAL directory: {e}"))
+    async fn append_wal(&self, record: WalExecutionRecord) -> Result<(), SunbornError> {
+        let wal_path = self.wal_path.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Some(parent) = wal_path.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    SunbornError::internal(format!("Failed to create execution WAL directory: {e}"))
+                })?;
+            }
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&wal_path)
+                .map_err(|e| {
+                    SunbornError::internal(format!(
+                        "Failed to open execution WAL file for append: {e}"
+                    ))
+                })?;
+            let line = serde_json::to_string(&record).map_err(|e| {
+                SunbornError::internal(format!("Failed to serialize execution WAL record: {e}"))
             })?;
-        }
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.wal_path)
-            .map_err(|e| {
-                SunbornError::internal(format!("Failed to open execution WAL file for append: {e}"))
+            writeln!(file, "{}", line).map_err(|e| {
+                SunbornError::internal(format!("Failed to write execution WAL record: {e}"))
             })?;
-        let line = serde_json::to_string(record).map_err(|e| {
-            SunbornError::internal(format!("Failed to serialize execution WAL record: {e}"))
-        })?;
-        writeln!(file, "{}", line).map_err(|e| {
-            SunbornError::internal(format!("Failed to write execution WAL record: {e}"))
-        })?;
-        file.sync_all().map_err(|e| {
-            SunbornError::internal(format!("Failed to fsync execution WAL to disk: {e}"))
-        })?;
-        Ok(())
+            file.sync_all().map_err(|e| {
+                SunbornError::internal(format!("Failed to fsync execution WAL to disk: {e}"))
+            })?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| SunbornError::internal(format!("WAL append task failed: {e}")))?
     }
 
     /// Atomically rewrites the execution WAL file to physically remove all entries
     /// belonging to `tenant_id_str` (GDPR Article 17 / Cryptographic shredding compliance).
-    fn rewrite_wal_excluding_tenant(&self, tenant_id_str: &str) -> Result<(), SunbornError> {
-        if !self.wal_path.exists() {
-            return Ok(());
-        }
-        let file = File::open(&self.wal_path).map_err(|e| SunbornError::internal(e.to_string()))?;
-        let reader = BufReader::new(file);
+    async fn rewrite_wal_excluding_tenant(&self, tenant_id_str: &str) -> Result<(), SunbornError> {
+        let wal_path = self.wal_path.clone();
+        let tenant_id_owned = tenant_id_str.to_string();
+        tokio::task::spawn_blocking(move || {
+            if !wal_path.exists() {
+                return Ok(());
+            }
+            let file = File::open(&wal_path).map_err(|e| SunbornError::internal(e.to_string()))?;
+            let reader = BufReader::new(file);
 
-        let tmp_path = self
-            .wal_path
-            .with_extension(format!("tmp.{}", uuid::Uuid::new_v4()));
-        {
-            let mut out = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(&tmp_path)
-                .map_err(|e| SunbornError::internal(e.to_string()))?;
+            let tmp_path = wal_path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4()));
+            {
+                let mut out = OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(true)
+                    .open(&tmp_path)
+                    .map_err(|e| SunbornError::internal(e.to_string()))?;
 
-            for line in reader.lines().map_while(std::result::Result::ok) {
-                if let Ok(rec) = serde_json::from_str::<WalExecutionRecord>(&line) {
-                    if rec.tenant_id != tenant_id_str {
-                        writeln!(out, "{}", line)
-                            .map_err(|e| SunbornError::internal(e.to_string()))?;
+                for (idx, line_res) in reader.lines().enumerate() {
+                    let line = match line_res {
+                        Ok(l) => l,
+                        Err(e) => {
+                            tracing::warn!(line = idx + 1, error = %e, "Execution WAL read error");
+                            continue;
+                        }
+                    };
+                    match serde_json::from_str::<WalExecutionRecord>(&line) {
+                        Ok(rec) => {
+                            if rec.tenant_id != tenant_id_owned {
+                                writeln!(out, "{}", line)
+                                    .map_err(|e| SunbornError::internal(e.to_string()))?;
+                            }
+                        }
+                        Err(e) => {
+                            tracing::warn!(line = idx + 1, error = %e, "Skipping corrupt execution WAL line");
+                        }
                     }
                 }
+                out.sync_all()
+                    .map_err(|e| SunbornError::internal(e.to_string()))?;
             }
-            out.sync_all()
-                .map_err(|e| SunbornError::internal(e.to_string()))?;
-        }
 
-        #[cfg(windows)]
-        {
-            if self.wal_path.exists() {
-                let _ = std::fs::remove_file(&self.wal_path);
+            #[cfg(windows)]
+            {
+                if wal_path.exists() {
+                    let _ = std::fs::remove_file(&wal_path);
+                }
             }
-        }
-        std::fs::rename(&tmp_path, &self.wal_path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp_path);
-            SunbornError::internal(format!("Failed to atomically replace execution WAL: {e}"))
-        })?;
+            std::fs::rename(&tmp_path, &wal_path).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp_path);
+                SunbornError::internal(format!("Failed to atomically replace execution WAL: {e}"))
+            })?;
 
-        Ok(())
+            Ok(())
+        })
+        .await
+        .map_err(|e| SunbornError::internal(format!("WAL rewrite task failed: {e}")))?
     }
 }
 
@@ -344,18 +372,24 @@ impl ExecutionCacheStore for PersistentExecutionCacheStore {
         ttl_secs: Option<u64>,
     ) -> Result<(), SunbornError> {
         let key = Self::key(tenant_id, signature);
-        let expires_at = ttl_secs.map(|s| Utc::now() + Duration::seconds(s as i64));
+        let expires_at = ttl_secs.map(|s| {
+            let clamped = i64::try_from(s)
+                .unwrap_or(i64::MAX / 1000)
+                .min(31_536_000 * 10);
+            Utc::now() + Duration::seconds(clamped)
+        });
         let entry = CacheEntry {
             result: result.clone(),
             expires_at,
         };
-        self.append_wal(&WalExecutionRecord {
+        self.append_wal(WalExecutionRecord {
             tenant_id: tenant_id.0.clone(),
             signature: signature.to_string(),
             result: Some(result.clone()),
             expires_at,
             op: "set".to_string(),
-        })?;
+        })
+        .await?;
         {
             let mut map = self.entries.write().await;
             map.insert(key, entry);
@@ -370,13 +404,14 @@ impl ExecutionCacheStore for PersistentExecutionCacheStore {
             map.contains_key(&key)
         };
         if exists {
-            self.append_wal(&WalExecutionRecord {
+            self.append_wal(WalExecutionRecord {
                 tenant_id: tenant_id.0.clone(),
                 signature: signature.to_string(),
                 result: None,
                 expires_at: None,
                 op: "evict".to_string(),
-            })?;
+            })
+            .await?;
             let mut map = self.entries.write().await;
             Ok(map.remove(&key).is_some())
         } else {
@@ -396,13 +431,14 @@ impl ExecutionCacheStore for PersistentExecutionCacheStore {
                 .any(|(k, v)| k.starts_with(&prefix) && v.result.tool_name == tool_name)
         };
         if has_matching {
-            self.append_wal(&WalExecutionRecord {
+            self.append_wal(WalExecutionRecord {
                 tenant_id: tenant_id.0.clone(),
                 signature: tool_name.to_string(),
                 result: None,
                 expires_at: None,
                 op: "evict_by_tool".to_string(),
-            })?;
+            })
+            .await?;
             let mut map = self.entries.write().await;
             let initial_len = map.len();
             map.retain(|k, v| !(k.starts_with(&prefix) && v.result.tool_name == tool_name));
@@ -420,7 +456,7 @@ impl ExecutionCacheStore for PersistentExecutionCacheStore {
         let count = initial_len - map.len();
 
         // Physically rewrite the WAL to ensure zero lingering ciphertext/plaintext records on disk
-        self.rewrite_wal_excluding_tenant(&tenant_id.0)?;
+        self.rewrite_wal_excluding_tenant(&tenant_id.0).await?;
         Ok(count)
     }
 

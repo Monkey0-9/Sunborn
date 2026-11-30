@@ -30,7 +30,11 @@ async fn main() -> anyhow::Result<()> {
         let url = std::env::var("POSTGRES_URL")
             .or_else(|_| std::env::var("DATABASE_URL"))
             .unwrap_or_else(|_| "postgres://sunborn:sunborn@localhost:5432/sunborn".to_string());
-        info!(backend = "postgres", url = %url, "Initializing Authoritative Database Store");
+        info!(
+            backend = "postgres",
+            url = %sunborn_db::postgres::redact_connection_url(&url),
+            "Initializing Authoritative Database Store"
+        );
         Arc::new(PostgresDatabaseStore::new(url))
     } else {
         info!(backend = "memory", "Initializing In-Memory Database Store");

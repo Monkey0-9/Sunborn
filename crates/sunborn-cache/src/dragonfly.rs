@@ -168,9 +168,16 @@ impl ExactCacheStore for DragonflyCacheStore {
                         if !entry.is_expired() {
                             return Ok(Some(entry));
                         } else {
-                            let _ = conn.del::<_, ()>(key).await;
+                            if let Err(err) = conn.del::<_, ()>(key).await {
+                                tracing::warn!(error = %err, key = %key, "DragonflyDB expired-entry DEL failed");
+                            }
                             return Ok(None);
                         }
+                    } else if self.strict_mode {
+                        return Err(sunborn_core::SunbornError::cache(format!(
+                            "DragonflyDB cache entry deserialization failed for key '{}'",
+                            key
+                        )));
                     }
                 }
                 Ok(None) => return Ok(None),
@@ -190,7 +197,9 @@ impl ExactCacheStore for DragonflyCacheStore {
     }
 
     async fn set(&self, entry: CacheEntry) -> Result<()> {
-        let serialized = serde_json::to_string(&entry).unwrap_or_default();
+        let serialized = serde_json::to_string(&entry).map_err(|e| {
+            sunborn_core::SunbornError::cache(format!("CacheEntry serialization failed: {}", e))
+        })?;
         let key = entry.key.clone();
 
         if let Some(mut conn) = self.get_connection().await {
@@ -255,13 +264,20 @@ impl ExactCacheStore for DragonflyCacheStore {
 
     async fn exists(&self, key: &str) -> Result<bool> {
         if let Some(mut conn) = self.get_connection().await {
-            if let Ok(exists) = conn.exists::<_, bool>(key).await {
-                if exists {
-                    return Ok(true);
+            match conn.exists::<_, bool>(key).await {
+                Ok(exists) => return Ok(exists),
+                Err(err) if self.strict_mode => {
+                    return Err(sunborn_core::SunbornError::cache(format!(
+                        "DragonflyDB exists failed: {}",
+                        err
+                    )));
                 }
+                Err(_) => {}
             }
         } else if self.strict_mode {
-            return Ok(false);
+            return Err(sunborn_core::SunbornError::cache(
+                "DragonflyDB connection unavailable; fail-closed cache exists enforced",
+            ));
         }
 
         self.fallback_cache.exists(key).await

@@ -45,7 +45,15 @@ export async function POST(req: NextRequest) {
   const origin = req.headers.get('origin');
   const host = req.headers.get('host');
   if (origin && host) {
-    const originHost = new URL(origin).host;
+    let originHost: string;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      return NextResponse.json(
+        { error: 'Malformed Origin header rejected' },
+        { status: 403 }
+      );
+    }
     if (originHost !== host) {
       return NextResponse.json(
         { error: 'CSRF origin mismatch rejected' },

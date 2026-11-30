@@ -210,9 +210,7 @@ const OUTBOX_REPLAY_BATCH: usize = 100;
 
 pub async fn chaos_status(State(state): State<AppState>) -> impl IntoResponse {
     let status = state.circuit_breaker.status().await;
-    Json(json!({
-        "circuit_status": format!("{:?}", status)
-    }))
+    Json(json!({ "circuit_status": format!("{:?}", status) }))
 }
 
 pub async fn chaos_trip(

@@ -152,7 +152,13 @@ impl<L2: ExactCacheStore + Send + Sync> ExactCacheStore for TieredExactCache<L2>
         }
 
         // Write-through: Update L2 first (authoritative distributed store), then populate L1
+        let entry_key = entry.key.clone();
         self.l2.set(entry.clone()).await?;
+        // Re-check epoch across await boundary so a concurrent delete/invalidation is not resurrected.
+        if self.cluster_epoch.load(Ordering::Acquire) != current_epoch {
+            let _ = self.l2.delete(&entry_key).await;
+            return Ok(());
+        }
         if let Err(err) = self.l1.set(entry).await {
             tracing::warn!(error = %err, "TieredExactCache: L1 write-through failed");
             if sunborn_core::is_production_mode() {

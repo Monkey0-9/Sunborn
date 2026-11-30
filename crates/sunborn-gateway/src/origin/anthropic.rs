@@ -144,6 +144,32 @@ impl LlmOriginProvider for AnthropicMessagesProvider {
     }
 
     async fn health_check(&self) -> Result<()> {
-        Ok(())
+        if self.api_key.as_deref().unwrap_or("").trim().is_empty() {
+            return Err(SunbornError::origin(
+                "AnthropicMessagesProvider missing API key",
+            ));
+        }
+        let base = self.endpoint_url.trim_end_matches('/');
+        let url = if base.ends_with("/messages") {
+            base.trim_end_matches("/messages").to_string() + "/models"
+        } else {
+            format!("{}/v1/models", base)
+        };
+        let resp = self
+            .client
+            .get(&url)
+            .header("x-api-key", self.api_key.as_deref().unwrap_or(""))
+            .header("anthropic-version", "2023-06-01")
+            .send()
+            .await
+            .map_err(|e| SunbornError::origin(format!("Anthropic healthcheck failed: {}", e)))?;
+        if resp.status().is_success() {
+            Ok(())
+        } else {
+            Err(SunbornError::origin(format!(
+                "Anthropic healthcheck returned HTTP {}",
+                resp.status()
+            )))
+        }
     }
 }

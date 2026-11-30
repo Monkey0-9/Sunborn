@@ -52,14 +52,7 @@ jobs:
           SEMGREP_ENABLE_VERSION_CHECK: "0"
         run: |
           python3 -m pip install "semgrep==1.178.0"
-          semgrep scan --config "p/security-audit" --config "p/secrets" --config "p/owasp-top-ten" --sarif --output semgrep.sarif || {
-            rc=$?
-            if [ $rc -gt 1 ]; then
-              echo "FATAL: Semgrep scanner crashed or failed with fatal error code $rc" >&2
-              exit $rc
-            fi
-            echo "Semgrep scan completed with findings (exit code $rc); SARIF report generated successfully."
-          }
+          semgrep scan --error --config "p/security-audit" --config "p/secrets" --config "p/owasp-top-ten" --sarif --output semgrep.sarif
 
       - name: Upload Semgrep SARIF report
         if: always()

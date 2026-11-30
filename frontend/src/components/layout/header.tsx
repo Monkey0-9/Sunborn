@@ -32,18 +32,17 @@ import { cn, extractVectorClockEpoch } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { CommandMenu } from "@/components/ui/command-menu";
 import { API_BASE_URL } from "@/lib/api";
-import { useClusterStore, setPersona, setCurrency, setByokApiKey } from "@/lib/cluster-store";
+import { useClusterStore, setPersona, setCurrency, setByokApiKey, setActiveTenant } from "@/lib/cluster-store";
 
 export function Header() {
   const pathname = usePathname();
   const clusterState = useClusterStore();
-  const { persona, currency, byokApiKey, isSimulated, circuitBreaker } = clusterState;
+  const { persona, currency, byokApiKey, activeTenant, isSimulated, circuitBreaker } = clusterState;
   const [showByokModal, setShowByokModal] = useState<boolean>(false);
   const [tempKey, setTempKey] = useState<string>("");
   const [gatewayStatus, setGatewayStatus] = useState<"live" | "offline">("offline");
   const [pingMs, setPingMs] = useState<number | null>(null);
   const [epoch, setEpoch] = useState<number | null>(null);
-  const [activeTenant, setActiveTenant] = useState<string>("tenant-enterprise-fintech");
   const [sessionAuth, setSessionAuth] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
@@ -513,7 +512,17 @@ export function Header() {
 
       {/* Global Infrastructure Diagnostics & Topology Modal */}
       {showDiagnostics && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="diagnostics-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setShowDiagnostics(false);
+            }
+          }}
+        >
           <div className="relative w-full max-w-2xl bg-[#050814] border border-white/20 rounded-2xl shadow-2xl overflow-hidden font-mono text-xs">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-900/80">
@@ -522,7 +531,7 @@ export function Header() {
                   <Server className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white tracking-tight">
+                  <h3 id="diagnostics-modal-title" className="text-sm font-bold text-white tracking-tight">
                     Sunborn Infrastructure Topology & Diagnostics
                   </h3>
                   <p className="text-[11px] text-slate-400">
@@ -641,37 +650,6 @@ export function Header() {
                 Close HUD
               </button>
             </div>
-
-            {/* Mobile Currency Switcher */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-mono">
-              <span className="text-slate-400">CURRENCY MODE:</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCurrency("INR")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "INR"
-                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  ₹ INR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrency("USD")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "USD"
-                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  $ USD
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -744,37 +722,6 @@ export function Header() {
               >
                 Save Key
               </button>
-            </div>
-
-            {/* Mobile Currency Switcher */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-mono">
-              <span className="text-slate-400">CURRENCY MODE:</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCurrency("INR")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "INR"
-                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  ₹ INR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrency("USD")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "USD"
-                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  $ USD
-                </button>
-              </div>
             </div>
           </div>
         </div>

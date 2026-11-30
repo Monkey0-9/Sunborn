@@ -70,17 +70,32 @@ impl PoisoningDetector {
     }
 
     pub fn contains_injection_payload(&self, text: &str) -> bool {
-        // Hardened: Bound regex evaluation against Slowloris / ReDoS exhaustion on oversized inputs
-        let eval_slice = if text.len() > 65536 {
-            let mut end = 65536;
-            while end > 0 && !text.is_char_boundary(end) {
+        // Scan across the entire payload in 64 KiB overlapping windows so
+        // padding past 64 KiB cannot hide an injection payload.
+        const WINDOW_BYTES: usize = 65536;
+        const OVERLAP_BYTES: usize = 256;
+        if text.len() <= WINDOW_BYTES {
+            return self.injection_regex.is_match(text);
+        }
+        let mut start = 0usize;
+        while start < text.len() {
+            let mut end = (start + WINDOW_BYTES).min(text.len());
+            while end > start && !text.is_char_boundary(end) {
                 end -= 1;
             }
-            &text[..end]
-        } else {
-            text
-        };
-        self.injection_regex.is_match(eval_slice)
+            if self.injection_regex.is_match(&text[start..end]) {
+                return true;
+            }
+            if end >= text.len() {
+                break;
+            }
+            let mut next_start = end.saturating_sub(OVERLAP_BYTES);
+            while next_start < end && !text.is_char_boundary(next_start) {
+                next_start += 1;
+            }
+            start = if next_start > start { next_start } else { end };
+        }
+        false
     }
 }
 

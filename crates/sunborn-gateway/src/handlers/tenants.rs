@@ -228,6 +228,11 @@ pub async fn crypto_shred_tenant(
         .temporal_engine
         .bump_permission_version(AppState::tenant_permission_scope_uuid(&payload.tenant_id));
     let _credentials_revoked = state.api_key_registry.revoke_tenant_keys(&tenant);
+    state
+        .postgres_db
+        .revoke_tenant_credentials(&payload.tenant_id)
+        .await
+        .map_err(AppError::from)?;
     state.quota_ledger.remove_tenant(&payload.tenant_id).await;
 
     // Independent Read-After-Delete Verification Pass
@@ -259,7 +264,12 @@ pub async fn crypto_shred_tenant(
     })))
 }
 
-pub async fn get_finops_report() -> impl IntoResponse {
+pub async fn get_finops_report(
+    Extension(sec_ctx): Extension<SecurityContext>,
+) -> Result<impl IntoResponse, AppError> {
+    if !sec_ctx.is_authenticated {
+        return Err(SunbornError::unauthorized("Authentication required").into());
+    }
     let gpt4o = ModelPricing::gpt4o();
     let claude = ModelPricing::claude35_sonnet();
     let sarvam = ModelPricing::sarvam_2b();
@@ -292,11 +302,8 @@ pub async fn get_finops_report() -> impl IntoResponse {
         MicroPaise::from_inr(total_net_savings_inr).unwrap_or(MicroPaise::ZERO);
     let gst_breakdown = GstBreakdown::calculate(total_net_savings_inr, false, None);
 
-    (
-        [(
-            "cache-control",
-            "public, max-age=5, stale-while-revalidate=30",
-        )],
+    Ok((
+        [("cache-control", "private, no-store")],
         Json(json!({
             "status": "active",
             "metrics": {
@@ -329,5 +336,5 @@ pub async fn get_finops_report() -> impl IntoResponse {
                 "break_even_hit_rate_threshold": break_even_gpt4o
             }
         })),
-    )
+    ))
 }

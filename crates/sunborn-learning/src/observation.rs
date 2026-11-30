@@ -24,6 +24,8 @@ pub struct TelemetryWindow {
 }
 
 impl TelemetryWindow {
+    pub const MAX_RECORDS: usize = 50_000;
+
     pub fn new() -> Self {
         Self {
             records: Vec::new(),
@@ -31,6 +33,10 @@ impl TelemetryWindow {
     }
 
     pub fn record(&mut self, rec: ExecutionRecord) {
+        if self.records.len() >= Self::MAX_RECORDS {
+            let excess = self.records.len() + 1 - Self::MAX_RECORDS;
+            self.records.drain(..excess);
+        }
         self.records.push(rec);
     }
 

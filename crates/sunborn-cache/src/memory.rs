@@ -14,10 +14,12 @@ pub struct MemoryExactCache {
 }
 
 impl MemoryExactCache {
+    pub const DEFAULT_MAX_CAPACITY: usize = 100_000;
+
     pub fn new() -> Self {
         Self {
             entries: Arc::new(RwLock::new(HashMap::new())),
-            max_capacity: None,
+            max_capacity: Some(Self::DEFAULT_MAX_CAPACITY),
             gdsf: Arc::new(RwLock::new(None)),
         }
     }

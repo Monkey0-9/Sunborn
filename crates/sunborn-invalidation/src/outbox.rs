@@ -89,9 +89,13 @@ impl<C: ExactCacheStore + ?Sized, V: VectorStore + ?Sized> InvalidationEngine<C,
         }
     }
 
-    /// Record a failed event into the Dead Letter Queue (DLQ).
+    /// Record a failed event into the Dead Letter Queue (DLQ), bounded to prevent OOM.
     pub async fn send_to_dlq(&self, event: InvalidationEvent, error: String, retry_count: u32) {
+        const MAX_DLQ_ITEMS: usize = 10_000;
         let mut dlq = self.dlq.lock().await;
+        if dlq.len() >= MAX_DLQ_ITEMS {
+            dlq.remove(0);
+        }
         dlq.push(DeadLetterItem {
             event,
             error,

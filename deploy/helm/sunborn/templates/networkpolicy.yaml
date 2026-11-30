@@ -57,12 +57,16 @@ spec:
         - protocol: UDP
           port: 53
 
-    # 2. Allow egress to Sunborn state backends (PostgreSQL, Dragonfly, Qdrant, Embedder, Vault KMS) within the namespace
+    # 2. Allow egress to Sunborn state backends (Gateway, PostgreSQL, PgBouncer, Dragonfly, Qdrant, Embedder, Vault KMS) within the namespace
     - to:
         - podSelector: {}
       ports:
         - protocol: TCP
+          port: {{ .Values.gateway.service.port }}
+        - protocol: TCP
           port: 5432
+        - protocol: TCP
+          port: 6432
         - protocol: TCP
           port: 6379
         - protocol: TCP
@@ -90,8 +94,8 @@ spec:
           port: 8200
     {{- end }}
 
-    # 4. Allow egress to external LLM / embedding provider over HTTPS (port 443)
-    {{- if .Values.networkPolicy.allowEgressToExternalLLM }}
+    # 4. Allow egress to external LLM / embedding provider / AWS KMS over HTTPS (port 443)
+    {{- if or .Values.networkPolicy.allowEgressToExternalLLM (default true .Values.networkPolicy.allowEgressToKms) }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

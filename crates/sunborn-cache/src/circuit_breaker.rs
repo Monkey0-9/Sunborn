@@ -134,19 +134,19 @@ impl<T: ExactCacheStore + Send + Sync> ExactCacheStore for CircuitBreakerCache<T
     async fn delete(&self, key: &str) -> Result<bool> {
         let status = self.status().await;
         if status == CircuitStatus::Open {
-            return Ok(false);
+            return Err(sunborn_core::SunbornError::cache_unavailable(
+                "Cache circuit breaker is Open; delete refused",
+            ));
         }
 
         match self.inner.delete(key).await {
             Ok(deleted) => {
-                if status == CircuitStatus::HalfOpen {
-                    self.record_success().await;
-                }
+                self.record_success().await;
                 Ok(deleted)
             }
-            Err(_err) => {
+            Err(err) => {
                 self.record_failure().await;
-                Ok(false)
+                Err(err)
             }
         }
     }
@@ -159,9 +159,7 @@ impl<T: ExactCacheStore + Send + Sync> ExactCacheStore for CircuitBreakerCache<T
 
         match self.inner.exists(key).await {
             Ok(exists) => {
-                if status == CircuitStatus::HalfOpen {
-                    self.record_success().await;
-                }
+                self.record_success().await;
                 Ok(exists)
             }
             Err(_err) => {
@@ -174,17 +172,39 @@ impl<T: ExactCacheStore + Send + Sync> ExactCacheStore for CircuitBreakerCache<T
     async fn delete_by_prefix(&self, prefix: &str) -> Result<usize> {
         let status = self.status().await;
         if status == CircuitStatus::Open {
-            return Ok(0);
+            return Err(sunborn_core::SunbornError::cache_unavailable(
+                "Cache circuit breaker is Open; delete_by_prefix refused",
+            ));
         }
-        self.inner.delete_by_prefix(prefix).await
+        match self.inner.delete_by_prefix(prefix).await {
+            Ok(n) => {
+                self.record_success().await;
+                Ok(n)
+            }
+            Err(err) => {
+                self.record_failure().await;
+                Err(err)
+            }
+        }
     }
 
     async fn count_by_prefix(&self, prefix: &str) -> Result<usize> {
         let status = self.status().await;
         if status == CircuitStatus::Open {
-            return Ok(0);
+            return Err(sunborn_core::SunbornError::cache_unavailable(
+                "Cache circuit breaker is Open; count_by_prefix refused",
+            ));
         }
-        self.inner.count_by_prefix(prefix).await
+        match self.inner.count_by_prefix(prefix).await {
+            Ok(n) => {
+                self.record_success().await;
+                Ok(n)
+            }
+            Err(err) => {
+                self.record_failure().await;
+                Err(err)
+            }
+        }
     }
 
     async fn sweep_expired(&self) -> Result<usize> {

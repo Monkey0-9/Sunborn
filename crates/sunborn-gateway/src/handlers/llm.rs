@@ -222,6 +222,30 @@ pub async fn chat_completions(
             ))
             .into());
         }
+        if state.crypto_registry.is_shredded(&req.tenant_id) {
+            return Err(SunbornError::forbidden(format!(
+                "Tenant '{}' has been cryptographically shredded; access is permanently decommissioned",
+                req.tenant_id.0
+            ))
+            .into());
+        }
+        match state.db.get_tenant(&req.tenant_id.0).await {
+            Ok(Some(tenant_rec)) if tenant_rec.status.eq_ignore_ascii_case("suspended") => {
+                return Err(SunbornError::forbidden(format!(
+                    "Tenant '{}' is suspended; operational access is decommissioned",
+                    req.tenant_id.0
+                ))
+                .into());
+            }
+            Ok(_) => {}
+            Err(err) => {
+                return Err(SunbornError::database(format!(
+                    "Failed to verify tenant status: {}",
+                    err
+                ))
+                .into());
+            }
+        }
         req.validate().map_err(AppError::from)?;
         state
             .request_limits
@@ -264,6 +288,7 @@ pub async fn chat_completions(
                 return Err(SunbornError::forbidden(cel_eval.reason).into());
             }
 
+            // Redact/block prompt, system_prompt, and all req.messages before upstream dispatch.
             match state
                 .guardrail_chain
                 .evaluate(crate::guardrails::GuardrailPhase::Input, &req.prompt)
@@ -280,10 +305,75 @@ pub async fn chat_completions(
                     .into());
                 }
             }
+            if let Some(sys) = req.system_prompt.as_mut() {
+                match state
+                    .guardrail_chain
+                    .evaluate(crate::guardrails::GuardrailPhase::Input, sys)
+                {
+                    crate::guardrails::GuardrailOutcome::Allow => {}
+                    crate::guardrails::GuardrailOutcome::Redact { redacted_text, .. } => {
+                        *sys = redacted_text;
+                    }
+                    crate::guardrails::GuardrailOutcome::Block { rule_id, reason } => {
+                        return Err(SunbornError::forbidden(format!(
+                            "System prompt blocked by guardrail '{}': {}",
+                            rule_id, reason
+                        ))
+                        .into());
+                    }
+                }
+            }
+            for msg in req.messages.iter_mut() {
+                if let Some(content) = msg.content.as_mut() {
+                    match state
+                        .guardrail_chain
+                        .evaluate(crate::guardrails::GuardrailPhase::Input, content)
+                    {
+                        crate::guardrails::GuardrailOutcome::Allow => {}
+                        crate::guardrails::GuardrailOutcome::Redact { redacted_text, .. } => {
+                            *content = redacted_text;
+                        }
+                        crate::guardrails::GuardrailOutcome::Block { rule_id, reason } => {
+                            return Err(SunbornError::forbidden(format!(
+                                "Message blocked by guardrail '{}': {}",
+                                rule_id, reason
+                            ))
+                            .into());
+                        }
+                    }
+                }
+            }
 
+            let pricing = ModelPricing::for_model(&req.model);
             let est_prompt_tokens = estimate_tokens(&req.prompt).max(1);
+            let est_completion_tokens = state.request_limits.estimated_completion_tokens(&req);
+            let estimated_cost = FinOpsEngine::calculate_token_cost_avoided(
+                &pricing,
+                est_prompt_tokens,
+                est_completion_tokens,
+            );
+            let reservation_id = match state
+                .spend_ledger
+                .reserve(&req.tenant_id.0, estimated_cost)
+                .await
+            {
+                Ok(rid) => rid,
+                Err(crate::finops::SpendLedgerError::CeilingExceeded { committed, ceiling }) => {
+                    return Err(SunbornError::rate_limit(format!(
+                        "Spend velocity ceiling of ${:.2} exceeded for tenant '{}' (total committed: ${:.2})",
+                        ceiling, req.tenant_id.0, committed
+                    ))
+                    .into());
+                }
+                Err(crate::finops::SpendLedgerError::Unavailable(detail)) => {
+                    return Err(SunbornError::cache_unavailable(detail).into());
+                }
+            };
+
             let mut rx_origin = state.origin_provider.execute_stream(&req).await?;
             let (tx, rx) = tokio::sync::mpsc::channel::<Result<Event, Infallible>>(64);
+            let stream_state = state.clone();
+            let stream_tenant = req.tenant_id.0.clone();
             tokio::spawn(async move {
                 let mut final_finish = "stop".to_string();
                 let mut usage_json: Option<serde_json::Value> = None;
@@ -309,10 +399,42 @@ pub async fn chat_completions(
                             }
                             let mut delta = serde_json::Map::new();
                             if !chunk.delta_content.is_empty() {
-                                streamed_text.push_str(&chunk.delta_content);
+                                let safe_content = match stream_state.guardrail_chain.evaluate(
+                                    crate::guardrails::GuardrailPhase::Output,
+                                    &chunk.delta_content,
+                                ) {
+                                    crate::guardrails::GuardrailOutcome::Allow => {
+                                        chunk.delta_content
+                                    }
+                                    crate::guardrails::GuardrailOutcome::Redact {
+                                        redacted_text,
+                                        ..
+                                    } => redacted_text,
+                                    crate::guardrails::GuardrailOutcome::Block {
+                                        rule_id,
+                                        reason,
+                                    } => {
+                                        let err_chunk = serde_json::json!({
+                                            "error": {
+                                                "message": format!("Output blocked by guardrail '{}': {}", rule_id, reason),
+                                                "type": "guardrail_blocked"
+                                            }
+                                        });
+                                        let _ = tx
+                                            .send(Ok(Event::default().data(err_chunk.to_string())))
+                                            .await;
+                                        let _ = tx.send(Ok(Event::default().data("[DONE]"))).await;
+                                        let _ = stream_state
+                                            .spend_ledger
+                                            .settle(&stream_tenant, reservation_id, 0.0)
+                                            .await;
+                                        return;
+                                    }
+                                };
+                                streamed_text.push_str(&safe_content);
                                 delta.insert(
                                     "content".to_string(),
-                                    serde_json::Value::String(chunk.delta_content),
+                                    serde_json::Value::String(safe_content),
                                 );
                             }
                             if let Some(tc) = chunk.delta_tool_calls {
@@ -338,6 +460,10 @@ pub async fn chat_completions(
                                     .await
                                     .is_err()
                                 {
+                                    let _ = stream_state
+                                        .spend_ledger
+                                        .settle(&stream_tenant, reservation_id, 0.0)
+                                        .await;
                                     return;
                                 }
                             }
@@ -350,6 +476,10 @@ pub async fn chat_completions(
                                 .send(Ok(Event::default().data(err_chunk.to_string())))
                                 .await;
                             let _ = tx.send(Ok(Event::default().data("[DONE]"))).await;
+                            let _ = stream_state
+                                .spend_ledger
+                                .settle(&stream_tenant, reservation_id, 0.0)
+                                .await;
                             return;
                         }
                     }
@@ -358,6 +488,12 @@ pub async fn chat_completions(
                     final_ct = estimate_tokens(&streamed_text);
                 }
                 token_reservation.commit_tokens(final_pt, final_ct);
+                let actual_cost =
+                    FinOpsEngine::calculate_token_cost_avoided(&pricing, final_pt, final_ct);
+                let _ = stream_state
+                    .spend_ledger
+                    .settle(&stream_tenant, reservation_id, actual_cost)
+                    .await;
                 let mut final_chunk = serde_json::json!({
                     "id": id,
                     "object": "chat.completion.chunk",

@@ -31,11 +31,26 @@ export class SunbornClient {
   private readonly backoffFactor: number;
 
   constructor(config: SunbornConfig = {}) {
-    this.baseUrl = (config.baseUrl || process.env.SUNBORN_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
-    this.apiKey = config.apiKey || process.env.SUNBORN_API_KEY;
+    const env = typeof process !== "undefined" && process.env ? process.env : undefined;
+    this.baseUrl = (config.baseUrl || env?.SUNBORN_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
+    this.apiKey = config.apiKey || env?.SUNBORN_API_KEY;
     this.timeoutMs = config.timeoutMs || 30_000;
     this.maxRetries = config.maxRetries !== undefined ? config.maxRetries : 3;
     this.backoffFactor = config.backoffFactor || 1.5;
+  }
+
+  private parseRetryAfterMs(header: string | null, fallbackMs: number): number {
+    if (!header) return fallbackMs;
+    const trimmed = header.trim();
+    const secs = Number(trimmed);
+    if (Number.isFinite(secs) && secs >= 0) {
+      return secs * 1000;
+    }
+    const targetEpoch = Date.parse(trimmed);
+    if (Number.isFinite(targetEpoch)) {
+      return Math.max(0, targetEpoch - Date.now());
+    }
+    return fallbackMs;
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -53,17 +68,14 @@ export class SunbornClient {
     let delay = 200;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
-
         const response = await fetch(url, {
           ...options,
           headers,
           signal: controller.signal,
         });
-
-        clearTimeout(timeout);
 
         if (response.ok) {
           return (await response.json()) as T;
@@ -87,8 +99,7 @@ export class SunbornClient {
 
         // Retry on 429 Too Many Requests or 5xx Server Errors
         if ((status === 429 || status >= 500) && attempt < this.maxRetries) {
-          const retryAfter = response.headers.get("retry-after");
-          const sleepTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : delay;
+          const sleepTime = this.parseRetryAfterMs(response.headers.get("retry-after"), delay);
           await new Promise((resolve) => setTimeout(resolve, sleepTime));
           delay *= this.backoffFactor;
           continue;
@@ -97,15 +108,19 @@ export class SunbornClient {
         throw new SunbornError(status, errorMessage, errorCode, errorDetail);
       } catch (err: any) {
         lastError = err;
-        if (err.name === "AbortError") {
+        if (err?.name === "AbortError") {
           lastError = new SunbornError(408, `Request timed out after ${this.timeoutMs}ms`, "TIMEOUT");
         }
-        if (attempt < this.maxRetries && (err.name === "AbortError" || err.name === "FetchError")) {
+        const isTransient =
+          err instanceof TypeError || err?.name === "AbortError" || err?.name === "FetchError";
+        if (attempt < this.maxRetries && isTransient) {
           await new Promise((resolve) => setTimeout(resolve, delay));
           delay *= this.backoffFactor;
           continue;
         }
         break;
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
@@ -145,11 +160,19 @@ export class SunbornClient {
     }
 
     const payload = { ...request, stream: true };
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!response.ok) {
       const errText = await response.text();
@@ -164,6 +187,21 @@ export class SunbornClient {
     const decoder = new TextDecoder("utf-8");
     let buffer = "";
 
+    const parseSseLine = (line: string): ChatCompletionChunk | "DONE" | null => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(":")) return null;
+      if (trimmed.startsWith("data:")) {
+        const dataStr = trimmed.slice(5).trim();
+        if (dataStr === "[DONE]") return "DONE";
+        try {
+          return JSON.parse(dataStr) as ChatCompletionChunk;
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    };
+
     try {
       while (true) {
         const { done, value } = await reader.read();
@@ -173,19 +211,15 @@ export class SunbornClient {
         buffer = lines.pop() || "";
 
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(":")) continue;
-          if (trimmed.startsWith("data: ")) {
-            const dataStr = trimmed.slice(6).trim();
-            if (dataStr === "[DONE]") return;
-            try {
-              const chunk = JSON.parse(dataStr) as ChatCompletionChunk;
-              yield chunk;
-            } catch {
-              // Ignore unparseable control frames
-            }
-          }
+          const parsed = parseSseLine(line);
+          if (parsed === "DONE") return;
+          if (parsed) yield parsed;
         }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const parsed = parseSseLine(buffer);
+        if (parsed && parsed !== "DONE") yield parsed;
       }
     } finally {
       reader.releaseLock();

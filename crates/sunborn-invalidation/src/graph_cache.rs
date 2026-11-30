@@ -122,7 +122,7 @@ impl GraphMemoryCache {
     ) -> Result<AffectedReport> {
         let report = compute_affected(&self.graphify_graph, mutated_assets, None);
         for key in &report.affected_cache_keys {
-            let _ = self.cache.delete(key).await;
+            self.cache.delete(key).await?;
         }
         Ok(report)
     }
@@ -134,7 +134,7 @@ impl GraphMemoryCache {
             if node.community_id == Some(community_id) {
                 let is_cache = node.node_type == GraphifyNodeType::CacheEntry
                     || node.id.starts_with("cache::");
-                if is_cache && self.cache.delete(&node.id).await.unwrap_or(false) {
+                if is_cache && self.cache.delete(&node.id).await? {
                     purged += 1;
                 }
             }

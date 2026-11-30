@@ -1,0 +1,9 @@
+DROP INDEX IF EXISTS idx_prefix_hit_count;
+DROP INDEX IF EXISTS idx_prefix_affinity_node;
+DROP TABLE IF EXISTS prefix_affinity_records;
+DROP INDEX IF EXISTS idx_finops_model;
+DROP INDEX IF EXISTS idx_finops_tenant_time;
+DROP TABLE IF EXISTS finops_ledger;
+DROP TABLE IF EXISTS tenant_encryption_keys;
+DROP INDEX IF EXISTS idx_tenant_wrapped_keys_provider;
+DROP TABLE IF EXISTS tenant_wrapped_keys;

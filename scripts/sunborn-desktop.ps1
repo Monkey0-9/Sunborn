@@ -69,20 +69,17 @@ if (-not $AlreadyRunning) {
         "SUNBORN_CACHE_BACKEND" = "memory"
         "SUNBORN_VECTOR_BACKEND" = "memory"
         "SUNBORN_DB_BACKEND" = "memory"
+        "SUNBORN_KMS_PROVIDER" = "local"
         "SUNBORN_EXECUTION_STORE_PATH" = (Join-Path $DataDir "execution.wal")
     }
 
-    $Psi = New-Object System.Diagnostics.ProcessStartInfo
-    $Psi.FileName = $BinPath
-    $Psi.UseShellExecute = $false
-    $Psi.CreateNoWindow = $true
-    $Psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-
+    $LogOut = Join-Path $DataDir "gateway.stdout.log"
+    $LogErr = Join-Path $DataDir "gateway.stderr.log"
     foreach ($k in $EnvMap.Keys) {
-        $Psi.EnvironmentVariables[$k] = $EnvMap[$k]
+        [System.Environment]::SetEnvironmentVariable($k, $EnvMap[$k], "Process")
     }
 
-    $Process = [System.Diagnostics.Process]::Start($Psi)
+    $Process = Start-Process -FilePath $BinPath -WindowStyle Hidden -RedirectStandardOutput $LogOut -RedirectStandardError $LogErr -PassThru
     Write-Host "[*] Process PID: $($Process.Id)" -ForegroundColor DarkGray
 
     # Poll /health for up to 10 seconds
@@ -102,6 +99,7 @@ if (-not $AlreadyRunning) {
         Write-Host "[+] Sunborn Gateway successfully listening on 127.0.0.1:$Port" -ForegroundColor Green
     } else {
         Write-Warning "[-] Gateway startup timeout. Check logs in $DataDir"
+        exit 1
     }
 }
 

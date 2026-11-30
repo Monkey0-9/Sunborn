@@ -10,7 +10,7 @@
 use crate::cel_policy::{CelPolicyEngine, PolicyContext};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -83,7 +83,6 @@ pub struct JsonRpcResponse {
 #[derive(Clone)]
 pub struct McpGateway {
     servers: Arc<RwLock<HashMap<String, McpServerConfig>>>,
-    client: reqwest::Client,
 }
 
 impl Default for McpGateway {
@@ -94,32 +93,95 @@ impl Default for McpGateway {
 
 impl McpGateway {
     pub fn new() -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(20))
-            .connect_timeout(Duration::from_secs(5))
-            .build()
-            .unwrap_or_default();
         Self {
             servers: Arc::new(RwLock::new(HashMap::new())),
-            client,
         }
     }
 
-    /// Validates an upstream MCP URL against SSRF / DNS-rebinding targets.
+    /// Validates an upstream MCP/A2A URL against SSRF / DNS-rebinding targets.
     pub fn validate_upstream_url(raw_url: &str) -> Result<reqwest::Url, String> {
         let parsed = reqwest::Url::parse(raw_url).map_err(|e| format!("Invalid URL: {}", e))?;
         if parsed.scheme() != "http" && parsed.scheme() != "https" {
-            return Err("MCP upstream URL must use http or https".to_string());
+            return Err("Upstream URL must use http or https".to_string());
         }
         let host = parsed
             .host_str()
-            .ok_or_else(|| "MCP upstream URL missing host".to_string())?;
-        if let Ok(ip) = host.parse::<IpAddr>() {
-            if ip.is_unspecified() || is_link_local_metadata(&ip) {
-                return Err(format!("Blocked unsafe MCP upstream IP: {}", ip));
+            .ok_or_else(|| "Upstream URL missing host".to_string())?;
+        let host_trimmed = host.trim_start_matches('[').trim_end_matches(']');
+        let host_lower = host_trimmed.to_ascii_lowercase();
+        if host_lower == "localhost"
+            || host_lower.ends_with(".localhost")
+            || host_lower.ends_with(".local")
+            || host_lower.ends_with(".internal")
+        {
+            return Err(format!("Blocked unsafe upstream host: {}", host));
+        }
+        if let Ok(ip) = host_trimmed.parse::<IpAddr>() {
+            if is_unsafe_ip(&ip) {
+                return Err(format!("Blocked unsafe upstream IP: {}", ip));
+            }
+            return Ok(parsed);
+        }
+        let port = parsed.port_or_known_default().unwrap_or(443);
+        if let Ok(addrs) = (host_trimmed, port).to_socket_addrs() {
+            for addr in addrs {
+                if is_unsafe_ip(&addr.ip()) {
+                    return Err(format!(
+                        "Blocked unsafe resolved upstream IP {} for host {}",
+                        addr.ip(),
+                        host
+                    ));
+                }
             }
         }
         Ok(parsed)
+    }
+
+    /// Resolves and pins safe socket addresses at request time to defeat DNS rebinding.
+    pub async fn build_pinned_client(
+        raw_url: &str,
+        timeout: Duration,
+    ) -> Result<(reqwest::Url, reqwest::Client), String> {
+        let parsed = Self::validate_upstream_url(raw_url)?;
+        let host = parsed
+            .host_str()
+            .ok_or_else(|| "Upstream URL missing host".to_string())?;
+        let host_trimmed = host.trim_start_matches('[').trim_end_matches(']');
+        let port = parsed.port_or_known_default().unwrap_or(443);
+
+        let safe_addrs: Vec<SocketAddr> = if let Ok(ip) = host_trimmed.parse::<IpAddr>() {
+            if is_unsafe_ip(&ip) {
+                return Err(format!("Blocked unsafe upstream IP: {}", ip));
+            }
+            vec![SocketAddr::new(ip, port)]
+        } else {
+            let resolved: Vec<SocketAddr> = tokio::net::lookup_host((host_trimmed, port))
+                .await
+                .map_err(|e| format!("Upstream DNS resolution failed for {}: {}", host, e))?
+                .collect();
+            if resolved.is_empty() {
+                return Err(format!("Upstream DNS returned no addresses for {}", host));
+            }
+            for addr in &resolved {
+                if is_unsafe_ip(&addr.ip()) {
+                    return Err(format!(
+                        "Blocked unsafe resolved upstream IP {} for host {}",
+                        addr.ip(),
+                        host
+                    ));
+                }
+            }
+            resolved
+        };
+
+        let client = reqwest::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .resolve_to_addrs(host_trimmed, &safe_addrs)
+            .build()
+            .map_err(|e| format!("Failed to build pinned HTTP client: {}", e))?;
+        Ok((parsed, client))
     }
 
     pub fn register_server(&self, cfg: McpServerConfig) -> Result<McpServerConfig, String> {
@@ -247,7 +309,14 @@ impl McpGateway {
                         "arguments": rpc.params.get("arguments").cloned().unwrap_or_else(|| serde_json::json!({}))
                     }
                 });
-                let mut req_builder = self.client.post(&srv.endpoint_url).json(&upstream_rpc);
+                let (_parsed_url, pinned_client) =
+                    match Self::build_pinned_client(&srv.endpoint_url, Duration::from_secs(20))
+                        .await
+                    {
+                        Ok(v) => v,
+                        Err(e) => return rpc_error(rpc.id, -32002, &e),
+                    };
+                let mut req_builder = pinned_client.post(&srv.endpoint_url).json(&upstream_rpc);
                 if let Some(tok) = &srv.vaulted_bearer_token {
                     if !tok.is_empty() {
                         req_builder = req_builder.bearer_auth(tok);
@@ -280,10 +349,36 @@ impl McpGateway {
     }
 }
 
-fn is_link_local_metadata(ip: &IpAddr) -> bool {
+fn is_unsafe_ipv4(v4: &Ipv4Addr) -> bool {
+    let o = v4.octets();
+    v4.is_loopback()
+        || v4.is_private()
+        || v4.is_link_local()
+        || v4.is_unspecified()
+        || v4.is_broadcast()
+        || v4.is_multicast()
+        || v4.is_documentation()
+        // CGNAT 100.64.0.0/10
+        || (o[0] == 100 && (o[1] & 0b1100_0000) == 64)
+        // "This network" 0.0.0.0/8
+        || o[0] == 0
+}
+
+pub fn is_unsafe_ip(ip: &IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.octets()[0] == 169 && v4.octets()[1] == 254,
-        IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
+        IpAddr::V4(v4) => is_unsafe_ipv4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                return is_unsafe_ipv4(&mapped);
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                // Link-local fe80::/10
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                // Unique local fc00::/7
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+        }
     }
 }
 
@@ -304,6 +399,14 @@ mod tests {
     async fn mcp_multiplexing_rbac_and_ssrf_guard() {
         let gw = McpGateway::new();
         assert!(McpGateway::validate_upstream_url("http://169.254.169.254/latest").is_err());
+        assert!(McpGateway::validate_upstream_url("http://127.0.0.1:8080/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://[::1]:8080/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://10.0.0.1/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://172.16.0.1/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://192.168.1.1/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://[fc00::1]/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://[::ffff:127.0.0.1]/mcp").is_err());
+        assert!(McpGateway::validate_upstream_url("http://localhost:8080/mcp").is_err());
 
         gw.register_server(McpServerConfig {
             name: "github".into(),

@@ -94,53 +94,40 @@ body {
   }
 
   .glass-glow-cyan:hover {
-    border-color: rgba(0, 240, 255, 0.45);
-    box-shadow: 0 0 30px -5px rgba(0, 240, 255, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.7);
+    border-color: rgba(0, 240, 255, 0.35);
   }
 
   .glass-glow-emerald:hover {
-    border-color: rgba(16, 185, 129, 0.45);
-    box-shadow: 0 0 30px -5px rgba(16, 185, 129, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.7);
+    border-color: rgba(16, 185, 129, 0.35);
   }
 
   .glass-glow-violet:hover {
-    border-color: rgba(168, 85, 247, 0.45);
-    box-shadow: 0 0 30px -5px rgba(168, 85, 247, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.7);
+    border-color: rgba(168, 85, 247, 0.35);
   }
 
   .glass-glow-amber:hover {
-    border-color: rgba(245, 158, 11, 0.45);
-    box-shadow: 0 0 30px -5px rgba(245, 158, 11, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.7);
+    border-color: rgba(245, 158, 11, 0.35);
   }
 
   .glass-glow-rose:hover {
-    border-color: rgba(244, 63, 94, 0.45);
-    box-shadow: 0 0 30px -5px rgba(244, 63, 94, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.7);
+    border-color: rgba(244, 63, 94, 0.35);
   }
 
-  /* Sleek Technical Typography */
+  /* Crisp Solid Technical Typography */
   .text-gradient-cyan {
-    background: linear-gradient(135deg, #ffffff 15%, #38bdf8 65%, #00f0ff 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #38bdf8;
   }
 
   .text-gradient-emerald {
-    background: linear-gradient(135deg, #ffffff 15%, #34d399 65%, #059669 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #34d399;
   }
 
   .text-gradient-violet {
-    background: linear-gradient(135deg, #ffffff 15%, #c084fc 65%, #a855f7 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #c084fc;
   }
 
   .text-gradient-solar {
-    background: linear-gradient(135deg, #ffffff 15%, #fbbf24 65%, #f59e0b 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: #fbbf24;
   }
 }
 

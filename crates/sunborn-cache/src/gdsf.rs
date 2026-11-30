@@ -29,8 +29,8 @@ struct PriorityEntry {
 
 impl Ord for PriorityEntry {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.priority_bits
-            .cmp(&other.priority_bits)
+        f64::from_bits(self.priority_bits)
+            .total_cmp(&f64::from_bits(other.priority_bits))
             .then_with(|| self.key.cmp(&other.key))
     }
 }

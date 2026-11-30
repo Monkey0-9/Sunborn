@@ -636,8 +636,10 @@ class ModelsResource:
             data = self._client._get(url, headers)
             raw_models = data.get("data", [])
             return [Model(**m) if isinstance(m, dict) else Model(id=str(m)) for m in raw_models]
-        except Exception:
-            # Resilient fallback if /v1/models is not mounted on the gateway
+        except Exception as err:
+            if getattr(err, "status_code", None) in (401, 403, 429):
+                raise
+            # Fallback when /v1/models is not mounted (404) or returns non-JSON in mock tests.
             return [
                 Model(id="gpt-4o", owned_by="openai"),
                 Model(id="gpt-4o-mini", owned_by="openai"),
@@ -940,30 +942,43 @@ class OpenAI:
             pass
         raise_for_status(err.code, err_body, details)
 
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("Cannot execute requests on a closed Sunborn OpenAI client.")
+
+    def _request_with_retries(
+        self, method: str, url: str, headers: dict[str, str], body: bytes | None = None
+    ) -> dict[str, Any]:
+        self._ensure_open()
+        import time
+
+        backoff = 0.25
+        for attempt in range(self.max_retries + 1):
+            req = urllib.request.Request(url, data=body, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                    resp_bytes = response.read()
+                    return _fast_loads(resp_bytes)
+            except urllib.error.HTTPError as err:
+                if err.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
+                    time.sleep(backoff * (2**attempt))
+                    continue
+                self._parse_error(err)
+            except urllib.error.URLError as err:
+                if attempt < self.max_retries:
+                    time.sleep(backoff * (2**attempt))
+                    continue
+                raise SunbornConnectionError(f"Failed to connect to Sunborn Gateway at {url}: {err}") from err
+        raise SunbornConnectionError(f"Failed to connect to Sunborn Gateway at {url}")
+
     def _post(self, url: str, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
-        body = _fast_dumps(payload)
-        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                resp_bytes = response.read()
-                return _fast_loads(resp_bytes)
-        except urllib.error.HTTPError as err:
-            self._parse_error(err)
-        except urllib.error.URLError as err:
-            raise SunbornConnectionError(f"Failed to connect to Sunborn Gateway at {url}: {err}") from err
+        return self._request_with_retries("POST", url, headers, _fast_dumps(payload))
 
     def _get(self, url: str, headers: dict[str, str]) -> dict[str, Any]:
-        req = urllib.request.Request(url, headers=headers, method="GET")
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
-                resp_bytes = response.read()
-                return _fast_loads(resp_bytes)
-        except urllib.error.HTTPError as err:
-            self._parse_error(err)
-        except urllib.error.URLError as err:
-            raise SunbornConnectionError(f"Failed to connect to Sunborn Gateway at {url}: {err}") from err
+        return self._request_with_retries("GET", url, headers, None)
 
     def _post_stream(self, url: str, payload: dict[str, Any], headers: dict[str, str]) -> Stream:
+        self._ensure_open()
         body = _fast_dumps(payload)
         stream_headers = dict(headers)
         stream_headers["Accept"] = "text/event-stream"

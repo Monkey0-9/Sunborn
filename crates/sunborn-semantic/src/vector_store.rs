@@ -544,8 +544,10 @@ impl VectorStore for QdrantVectorStore {
 
         match self.client.put(&url).json(&payload).send().await {
             Ok(resp) if resp.status().is_success() => {
-                // Successfully indexed in Qdrant; also maintain fallback memory for instant retrieval
-                let _ = self.fallback_store.insert(entry).await;
+                // Only mirror into RAM fallback when not in strict_mode to prevent unbounded RAM growth.
+                if !self.strict_mode {
+                    let _ = self.fallback_store.insert(entry).await;
+                }
                 Ok(())
             }
             Ok(resp) => {

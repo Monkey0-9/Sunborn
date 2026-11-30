@@ -557,10 +557,15 @@ impl AttestationKeyRing {
     }
 }
 
+type SeenCertificatesState = (
+    std::collections::HashMap<Uuid, DateTime<Utc>>,
+    std::collections::VecDeque<(Uuid, DateTime<Utc>)>,
+);
+
 /// In-memory Replay Defense Cache with Nonce & Timestamp Drift Bounding
 #[derive(Debug, Clone)]
 pub struct ReplayDefenseCache {
-    seen_certificates: Arc<std::sync::RwLock<std::collections::HashSet<Uuid>>>,
+    seen_certificates: Arc<std::sync::RwLock<SeenCertificatesState>>,
     max_drift_seconds: i64,
 }
 
@@ -573,7 +578,10 @@ impl Default for ReplayDefenseCache {
 impl ReplayDefenseCache {
     pub fn new(max_drift_seconds: i64) -> Self {
         Self {
-            seen_certificates: Arc::new(std::sync::RwLock::new(std::collections::HashSet::new())),
+            seen_certificates: Arc::new(std::sync::RwLock::new((
+                std::collections::HashMap::new(),
+                std::collections::VecDeque::new(),
+            ))),
             max_drift_seconds,
         }
     }
@@ -593,21 +601,42 @@ impl ReplayDefenseCache {
             )));
         }
 
-        let mut seen = self
+        let mut guard = self
             .seen_certificates
             .write()
             .map_err(|_| SunbornError::internal("Replay defense lock poisoned"))?;
+        let (ref mut seen_map, ref mut order) = *guard;
 
-        if seen.contains(&certificate.certificate_id) {
+        // Evict only entries outside the drift window first.
+        while let Some(&(oldest_id, oldest_ts)) = order.front() {
+            if (now - oldest_ts).num_seconds().abs() > self.max_drift_seconds {
+                order.pop_front();
+                if seen_map.get(&oldest_id) == Some(&oldest_ts) {
+                    seen_map.remove(&oldest_id);
+                }
+            } else {
+                break;
+            }
+        }
+
+        if seen_map.contains_key(&certificate.certificate_id) {
             return Err(SunbornError::validation_error(format!(
                 "Replay detected: Certificate ID '{}' has already been evaluated",
                 certificate.certificate_id
             )));
         }
 
-        seen.insert(certificate.certificate_id);
-        if seen.len() > 100_000 {
-            seen.clear();
+        let issued_at = certificate.validity_window.issued_at;
+        seen_map.insert(certificate.certificate_id, issued_at);
+        order.push_back((certificate.certificate_id, issued_at));
+        while seen_map.len() > 100_000 {
+            if let Some((evict_id, evict_ts)) = order.pop_front() {
+                if seen_map.get(&evict_id) == Some(&evict_ts) {
+                    seen_map.remove(&evict_id);
+                }
+            } else {
+                break;
+            }
         }
         Ok(())
     }

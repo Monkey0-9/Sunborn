@@ -37,24 +37,32 @@ fn attach_rate_limit_headers(
 }
 
 pub async fn login(headers: axum::http::HeaderMap, Json(payload): Json<LoginRequest>) -> Response {
-    let client_key = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(|s| s.trim().to_string())
-        .or_else(|| {
-            headers
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.trim().to_string())
-        })
-        .unwrap_or_else(|| {
-            if !payload.client_id.trim().is_empty() {
-                format!("client:{}", payload.client_id.trim())
-            } else {
-                "unknown-client".to_string()
-            }
-        });
+    // Only trust forwarding headers when explicitly behind a trusted reverse proxy.
+    let trust_proxy = std::env::var("SUNBORN_TRUST_PROXY")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    let client_key = if trust_proxy {
+        headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .map(|s| s.trim().to_string())
+            .or_else(|| {
+                headers
+                    .get("x-real-ip")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.trim().to_string())
+            })
+    } else {
+        None
+    }
+    .unwrap_or_else(|| {
+        if !payload.client_id.trim().is_empty() {
+            format!("client:{}", payload.client_id.trim())
+        } else {
+            "unknown-client".to_string()
+        }
+    });
 
     let rate_limiter = crate::middleware::rate_limit::get_login_rate_limiter();
     let status = rate_limiter.check_login_attempt(&client_key).await;
@@ -97,6 +105,21 @@ pub async fn login(headers: axum::http::HeaderMap, Json(payload): Json<LoginRequ
 
     let registry = crate::middleware::auth::get_global_registry();
     if let Some(cred) = registry.validate_key(&payload.client_secret) {
+        let req_client = payload.client_id.trim();
+        if req_client != cred.application_id.0 && req_client != cred.tenant_id.0 {
+            let mut resp = (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({
+                    "type": "https://sunborn.ai/errors/unauthorized",
+                    "title": "Unauthorized",
+                    "status": 401,
+                    "detail": "Invalid client_id or client_secret"
+                })),
+            )
+                .into_response();
+            attach_rate_limit_headers(&mut resp, &status);
+            return resp;
+        }
         if let Some(ref req_tenant) = payload.tenant_id {
             if cred.tenant_id.0 != *req_tenant {
                 let mut resp = (

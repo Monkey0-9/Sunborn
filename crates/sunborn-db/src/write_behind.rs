@@ -139,11 +139,13 @@ impl WriteBehindFlusher {
         hydration_hook: &Option<HydrationHook>,
     ) {
         if !cache_batch.is_empty() {
-            let total = cache_batch.len();
-            let mut committed = Vec::with_capacity(total);
+            let mut committed = Vec::with_capacity(cache_batch.len());
             for entry in cache_batch.drain(..) {
-                if db.insert_cache_entry(entry.clone()).await.is_ok() {
-                    committed.push(entry);
+                match db.insert_cache_entry(entry.clone()).await {
+                    Ok(()) => committed.push(entry),
+                    Err(err) => {
+                        tracing::error!(error = %err, key = %entry.key, "WriteBehindFlusher: insert_cache_entry failed");
+                    }
                 }
             }
             if let Some(ref hook) = hydration_hook {
@@ -151,15 +153,24 @@ impl WriteBehindFlusher {
                     hook(&committed);
                 }
             }
-            flushed_count.fetch_add(total as u64, Ordering::Relaxed);
+            if !committed.is_empty() {
+                flushed_count.fetch_add(committed.len() as u64, Ordering::Relaxed);
+            }
         }
 
         if !audit_batch.is_empty() {
-            let total = audit_batch.len();
+            let mut succeeded_audits = 0u64;
             for audit in audit_batch.drain(..) {
-                let _ = db.record_audit_event(audit).await;
+                match db.record_audit_event(audit).await {
+                    Ok(()) => succeeded_audits += 1,
+                    Err(err) => {
+                        tracing::error!(error = %err, "WriteBehindFlusher: record_audit_event failed");
+                    }
+                }
             }
-            flushed_count.fetch_add(total as u64, Ordering::Relaxed);
+            if succeeded_audits > 0 {
+                flushed_count.fetch_add(succeeded_audits, Ordering::Relaxed);
+            }
         }
 
         for notifier in flush_notifiers.drain(..) {
@@ -210,9 +221,9 @@ impl WriteBehindFlusher {
 
 impl Drop for WriteBehindFlusher {
     fn drop(&mut self) {
-        if let Some(handle) = self.worker_handle.take() {
-            handle.abort();
-        }
+        // Dropping `self.tx` closes the channel so the worker drains all
+        // remaining buffered records before exiting cleanly; do not abort().
+        let _ = self.worker_handle.take();
     }
 }
 

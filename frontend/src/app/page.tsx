@@ -113,20 +113,7 @@ export default function OverviewPage() {
         // Audit events optional
       }
     } catch {
-      try {
-        const healthRes = await fetch("/api/proxy/health", {
-          cache: "no-store",
-          signal: AbortSignal.timeout(1500),
-        });
-        if (healthRes.ok) {
-          setIsConnected(true);
-          setMetrics((prev) => ({
-            ...prev,
-            p99LatencyUs: null,
-          }));
-          return;
-        }
-      } catch {}
+      // Do not report live telemetry connected if FinOps telemetry failed (e.g. unauthenticated or offline).
       setIsConnected(false);
     } finally {
       setIsRefreshing(false);

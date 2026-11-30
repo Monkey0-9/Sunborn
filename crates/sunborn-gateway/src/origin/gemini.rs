@@ -38,6 +38,17 @@ impl LlmOriginProvider for GeminiProvider {
         let start = Instant::now();
 
         let model_id = if req.model.starts_with("gemini-") {
+            if !req
+                .model
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                || req.model.contains("..")
+            {
+                return Err(SunbornError::invalid_payload(format!(
+                    "Invalid Gemini model identifier: '{}'",
+                    req.model
+                )));
+            }
             req.model.as_str()
         } else {
             "gemini-1.5-pro"
@@ -139,6 +150,25 @@ impl LlmOriginProvider for GeminiProvider {
     }
 
     async fn health_check(&self) -> Result<()> {
-        Ok(())
+        if self.api_key.as_deref().unwrap_or("").trim().is_empty() {
+            return Err(SunbornError::origin("GeminiProvider missing API key"));
+        }
+        let base = self.endpoint_url.trim_end_matches('/');
+        let url = format!("{}/v1beta/models", base);
+        let resp = self
+            .client
+            .get(&url)
+            .header("x-goog-api-key", self.api_key.as_deref().unwrap_or(""))
+            .send()
+            .await
+            .map_err(|e| SunbornError::origin(format!("Gemini healthcheck failed: {}", e)))?;
+        if resp.status().is_success() {
+            Ok(())
+        } else {
+            Err(SunbornError::origin(format!(
+                "Gemini healthcheck returned HTTP {}",
+                resp.status()
+            )))
+        }
     }
 }

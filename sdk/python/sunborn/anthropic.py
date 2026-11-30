@@ -127,9 +127,13 @@ class MessagesResource:
             payload["system"] = system
         if stream:
             payload["stream"] = True
+        for k, v in kwargs.items():
+            if v is not None and k not in payload:
+                payload[k] = v
 
         headers = self._client._build_headers()
-        url = f"{self._client.base_url.rstrip('/')}/messages"
+        base = self._client.base_url.rstrip("/")
+        url = f"{base}/messages" if base.endswith("/v1") else f"{base}/v1/messages"
 
         if stream:
             return self._client._post_stream(url, payload, headers)
