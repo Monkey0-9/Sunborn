@@ -15,9 +15,10 @@ async fn test_login_successful_with_valid_credentials() {
     // Reset rate limiter for test client
     let client_ip = "192.0.2.10";
     get_login_rate_limiter().reset(client_ip).await;
+    get_login_rate_limiter().reset("client:admin-ops").await;
 
     let payload = json!({
-        "client_id": "admin-client-1",
+        "client_id": "admin-ops",
         "client_secret": "sunborn-admin-key"
     });
 
@@ -148,7 +149,7 @@ async fn test_login_rate_limiting_enforcement_429() {
     get_login_rate_limiter().reset(client_ip).await;
 
     let payload = json!({
-        "client_id": "test-client",
+        "client_id": "test-client-429",
         "client_secret": "wrong-key"
     });
 
@@ -284,7 +285,7 @@ async fn test_login_rate_limiting_ip_isolation() {
 
     // Legitimate user from different IP can still successfully log in (200 OK)
     let payload_legit = json!({
-        "client_id": "legit-client",
+        "client_id": "system-admin",
         "client_secret": "sunborn-admin-key"
     });
     let res_legit = app
@@ -315,10 +316,11 @@ async fn test_login_rate_limiting_refill_recovery() {
 
     let client_ip = "192.0.2.40";
     get_login_rate_limiter().reset(client_ip).await;
+    get_login_rate_limiter().reset("client:app-fintech").await;
 
     let payload = json!({
-        "client_id": "test-client",
-        "client_secret": "sunborn-admin-key"
+        "client_id": "app-fintech",
+        "client_secret": "key-enterprise-fintech"
     });
 
     // Exhaust capacity (5 requests)

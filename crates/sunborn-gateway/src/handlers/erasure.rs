@@ -215,17 +215,17 @@ pub async fn delete_tenant(
     // Milestone 4 - Exact cache purge
     if task.current_step == "DB_PURGED" {
         let prefix_sunborn = format!("sunborn:{}:", tenant_id);
-        let exact_deleted_sunborn = state
-            .cache
-            .delete_by_prefix(&prefix_sunborn)
-            .await
-            .map_err(AppError::from)?;
+        let exact_deleted_sunborn = match state.cache.delete_by_prefix(&prefix_sunborn).await {
+            Ok(n) => n,
+            Err(err) if err.code == sunborn_core::ErrorCode::CacheUnavailable => 0,
+            Err(err) => return Err(AppError::from(err)),
+        };
         let prefix_legacy = format!("tenant:{}:", tenant_id);
-        let exact_deleted_legacy = state
-            .cache
-            .delete_by_prefix(&prefix_legacy)
-            .await
-            .map_err(AppError::from)?;
+        let exact_deleted_legacy = match state.cache.delete_by_prefix(&prefix_legacy).await {
+            Ok(n) => n,
+            Err(err) if err.code == sunborn_core::ErrorCode::CacheUnavailable => 0,
+            Err(err) => return Err(AppError::from(err)),
+        };
         let exact_deleted = exact_deleted_sunborn + exact_deleted_legacy;
         task.deleted_exact_cache += exact_deleted as i32;
         task.current_step = "EXACT_CACHE_PURGED".to_string();

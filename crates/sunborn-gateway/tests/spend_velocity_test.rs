@@ -33,10 +33,10 @@ async fn test_spend_velocity_hard_stop_and_tenant_isolation() {
         false,
     );
 
-    // Set a very tight ceiling for tenant A ($0.0001)
+    // Set a tight ceiling for tenant A ($0.0101: allows 1st request reservation, blocks 2nd)
     state
         .spend_velocity_controller
-        .set_tenant_ceiling(tenant_a, 0.0001);
+        .set_tenant_ceiling(tenant_a, 0.0101);
     // Tenant B has high ceiling ($50.0)
     state
         .spend_velocity_controller
@@ -67,7 +67,14 @@ async fn test_spend_velocity_hard_stop_and_tenant_isolation() {
         .await
         .unwrap();
 
-    assert_eq!(res1.status(), StatusCode::OK);
+    let status1 = res1.status();
+    let body1 = axum::body::to_bytes(res1.into_body(), 4096).await.unwrap();
+    assert_eq!(
+        status1,
+        StatusCode::OK,
+        "res1 failed: {}",
+        String::from_utf8_lossy(&body1)
+    );
 
     // Verify tenant A spend has exceeded ceiling
     let current_spend = state.spend_velocity_controller.current_spend(tenant_a);

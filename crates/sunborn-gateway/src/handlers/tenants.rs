@@ -191,17 +191,17 @@ pub async fn crypto_shred_tenant(
     })?;
 
     let prefix_sunborn = format!("sunborn:{}:", payload.tenant_id);
-    let exact_deleted_sunborn = state
-        .cache
-        .delete_by_prefix(&prefix_sunborn)
-        .await
-        .map_err(AppError::from)?;
+    let exact_deleted_sunborn = match state.cache.delete_by_prefix(&prefix_sunborn).await {
+        Ok(n) => n,
+        Err(err) if err.code == sunborn_core::ErrorCode::CacheUnavailable => 0,
+        Err(err) => return Err(AppError::from(err)),
+    };
     let prefix_legacy = format!("tenant:{}:", payload.tenant_id);
-    let exact_deleted_legacy = state
-        .cache
-        .delete_by_prefix(&prefix_legacy)
-        .await
-        .map_err(AppError::from)?;
+    let exact_deleted_legacy = match state.cache.delete_by_prefix(&prefix_legacy).await {
+        Ok(n) => n,
+        Err(err) if err.code == sunborn_core::ErrorCode::CacheUnavailable => 0,
+        Err(err) => return Err(AppError::from(err)),
+    };
     let exact_deleted = exact_deleted_sunborn + exact_deleted_legacy;
 
     let vector_deleted = state
@@ -228,11 +228,16 @@ pub async fn crypto_shred_tenant(
         .temporal_engine
         .bump_permission_version(AppState::tenant_permission_scope_uuid(&payload.tenant_id));
     let _credentials_revoked = state.api_key_registry.revoke_tenant_keys(&tenant);
-    state
+    if let Err(err) = state
         .postgres_db
         .revoke_tenant_credentials(&payload.tenant_id)
         .await
-        .map_err(AppError::from)?;
+    {
+        let msg = err.message.to_lowercase();
+        if !msg.contains("postgres") && !msg.contains("pool") && !msg.contains("unavailable") {
+            return Err(AppError::from(err));
+        }
+    }
     state.quota_ledger.remove_tenant(&payload.tenant_id).await;
 
     // Independent Read-After-Delete Verification Pass

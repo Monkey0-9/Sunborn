@@ -167,10 +167,13 @@ async fn test_adversarial_dual_admin_quorum_authorization_enforcement() {
         )
         .await
         .unwrap();
+    let status = res.status();
+    let body = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
     assert_eq!(
-        res.status(),
+        status,
         StatusCode::OK,
-        "Crypto-shredding with dual-admin quorum must succeed"
+        "Crypto-shredding with dual-admin quorum must succeed, got: {}",
+        String::from_utf8_lossy(&body)
     );
 
     // Case F: Delete tenant with quorum

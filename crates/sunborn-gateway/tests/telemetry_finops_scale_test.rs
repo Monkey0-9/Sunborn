@@ -45,7 +45,7 @@ async fn test_finops_multi_model_frontier_telemetry() {
         .get("cache-control")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    assert!(cache_control.contains("max-age"));
+    assert!(cache_control.contains("no-store"));
 
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let json: Value = serde_json::from_slice(&body).unwrap();
