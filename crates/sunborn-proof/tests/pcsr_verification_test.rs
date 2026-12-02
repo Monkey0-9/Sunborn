@@ -1,14 +1,20 @@
 use chrono::{Duration, Utc};
 use ed25519_dalek::SigningKey;
-use rand_core::OsRng;
+use rand_core::{OsRng, RngCore};
 use sunborn_core::model::{ApplicationId, TenantId};
 use sunborn_proof::certificate::ProofCertificateBuilder;
 use sunborn_proof::verifier::{IndependentVerifier, VerificationOutcome};
 
+fn random_signing_key(csprng: &mut OsRng) -> SigningKey {
+    let mut bytes = [0u8; 32];
+    csprng.fill_bytes(&mut bytes);
+    SigningKey::from_bytes(&bytes)
+}
+
 #[test]
 fn test_pcsr_certificate_verification_and_tamper_detection() {
     let mut csprng = OsRng;
-    let signing_key = SigningKey::generate(&mut csprng);
+    let signing_key = random_signing_key(&mut csprng);
     let verifying_key = signing_key.verifying_key();
 
     let cert = ProofCertificateBuilder::new(
@@ -45,7 +51,7 @@ fn test_pcsr_certificate_verification_and_tamper_detection() {
     );
 
     // Signature mismatch (different verifying key)
-    let other_key = SigningKey::generate(&mut csprng).verifying_key();
+    let other_key = random_signing_key(&mut csprng).verifying_key();
     let other_verifier = IndependentVerifier::new(other_key);
     assert_eq!(
         other_verifier.verify(&cert),

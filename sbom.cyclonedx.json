@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:82176f38-f86f-5100-b09c-a406f96e703a",
+  "serialNumber": "urn:uuid:79a3db5c-59ed-51e9-bec1-473ed15c2941",
   "version": 1,
   "metadata": {
     "component": {
@@ -310,6 +310,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:cargo/base16ct@1.0.0",
+      "name": "base16ct",
+      "version": "1.0.0",
+      "purl": "pkg:cargo/base16ct@1.0.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:cargo/base64-simd@0.8.0",
       "name": "base64-simd",
       "version": "0.8.0",
@@ -598,10 +606,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/curve25519-dalek@4.1.3",
+      "bom-ref": "pkg:cargo/curve25519-dalek@5.1.0",
       "name": "curve25519-dalek",
-      "version": "4.1.3",
-      "purl": "pkg:cargo/curve25519-dalek@4.1.3",
+      "version": "5.1.0",
+      "purl": "pkg:cargo/curve25519-dalek@5.1.0",
       "scope": "required"
     },
     {
@@ -670,18 +678,18 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/ed25519-dalek@2.2.0",
+      "bom-ref": "pkg:cargo/ed25519-dalek@3.0.0",
       "name": "ed25519-dalek",
-      "version": "2.2.0",
-      "purl": "pkg:cargo/ed25519-dalek@2.2.0",
+      "version": "3.0.0",
+      "purl": "pkg:cargo/ed25519-dalek@3.0.0",
       "scope": "required"
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/ed25519@2.2.3",
+      "bom-ref": "pkg:cargo/ed25519@3.0.0",
       "name": "ed25519",
-      "version": "2.2.3",
-      "purl": "pkg:cargo/ed25519@2.2.3",
+      "version": "3.0.0",
+      "purl": "pkg:cargo/ed25519@3.0.0",
       "scope": "required"
     },
     {
@@ -734,10 +742,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/fiat-crypto@0.2.9",
+      "bom-ref": "pkg:cargo/fiat-crypto@0.3.0",
       "name": "fiat-crypto",
-      "version": "0.2.9",
-      "purl": "pkg:cargo/fiat-crypto@0.2.9",
+      "version": "0.3.0",
+      "purl": "pkg:cargo/fiat-crypto@0.3.0",
       "scope": "required"
     },
     {
@@ -1862,6 +1870,14 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:cargo/serdect@0.4.3",
+      "name": "serdect",
+      "version": "0.4.3",
+      "purl": "pkg:cargo/serdect@0.4.3",
+      "scope": "required"
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:cargo/sha1@0.10.7",
       "name": "sha1",
       "version": "0.10.7",
@@ -1922,6 +1938,14 @@
       "name": "signature",
       "version": "2.2.0",
       "purl": "pkg:cargo/signature@2.2.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:cargo/signature@3.0.0",
+      "name": "signature",
+      "version": "3.0.0",
+      "purl": "pkg:cargo/signature@3.0.0",
       "scope": "required"
     },
     {
