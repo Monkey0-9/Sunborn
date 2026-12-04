@@ -1,275 +1,309 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Icon, Kicker, Mosaic, PromptCard, useTsl, type TslPlanner } from "@/components/tessel/tessel";
-import { SunbornShell } from "@/components/sunborn/shell";
-import { createSimulatedCache, type SimResult } from "@/lib/sim-cache.mjs";
-import { DEFAULT_LIVE, checkHealth, liveQuery, type LiveSettings } from "@/lib/live";
-import { SCENARIOS, simulatedAnswer } from "@/lib/scenarios";
-import { liveTrace, ms, simTrace, usd, verdict } from "@/lib/trace";
-import { BASE_PATH, blob } from "@/lib/site";
-
-type Mode = "sim" | "live";
-
-interface HistoryItem extends SimResult {
-  id: number;
-  prompt: string;
-  mode: Mode;
-}
-
-const STORAGE_KEY = "sunborn-playground-live";
-
-function loadLive(): LiveSettings {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULT_LIVE, ...JSON.parse(raw) };
-  } catch {
-    // storage unavailable: fall back to defaults
-  }
-  return DEFAULT_LIVE;
-}
-
-function saveLive(s: LiveSettings) {
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-  } catch {
-    // ignore
-  }
-}
+import * as React from "react";
+import { Shell } from "@/components/site/shell";
+import { FieldCanvas } from "@/components/template/field";
+import { Icon } from "@/components/site/icons";
+import { Composer, TurnView } from "@/components/site/conversation";
+import { useReducedMotion } from "@/components/site/hooks";
+import { latencyOf, outcomeOf, sessionStats, usePlayground } from "@/components/site/use-playground";
+import { DEFAULT_LIVE } from "@/lib/live";
+import { OUTCOME_LABEL, ms, usd, type Mode } from "@/lib/decision";
+import { SCENARIOS } from "@/lib/scenarios";
+import { blob } from "@/lib/site";
+import { reveal } from "@/lib/reveal";
 
 export function Playground() {
   return (
-    <SunbornShell page="playground">
+    <Shell page="playground">
       <PlaygroundBody />
-    </SunbornShell>
+    </Shell>
   );
 }
 
 function PlaygroundBody() {
-  const { ramp, reduced } = useTsl();
-  const stageState = useRef({ cell: 16, shift: 0.8 });
-  const [mode, setMode] = useState<Mode>("sim");
-  const [live, setLive] = useState<LiveSettings>(DEFAULT_LIVE);
-  const [health, setHealth] = useState<{ state: "idle" | "checking" | "ok" | "fail"; detail?: string }>({ state: "idle" });
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [request, setRequest] = useState<{ text: string; id: number } | null>(null);
-  const nextId = useRef(1);
-  const sim = useMemo(() => createSimulatedCache({ answerFor: simulatedAnswer }), []);
+  const pg = usePlayground();
+  const reduced = useReducedMotion();
+  const lastIdRef = React.useRef<number | null>(null);
 
-  useEffect(() => setLive(loadLive()), []);
+  const modeTurns = pg.turns.filter((t) => t.mode === pg.mode);
+  const stats = sessionStats(modeTurns);
+  const done = new Set(modeTurns.filter((t) => t.status === "done").map((t) => t.prompt));
+  const nextScenario = SCENARIOS.find((s) => !done.has(s.prompt));
+  const latest = pg.turns[pg.turns.length - 1];
 
-  const updateLive = (patch: Partial<LiveSettings>) => {
-    setLive((prev) => {
-      const next = { ...prev, ...patch };
-      saveLive(next);
-      return next;
-    });
-    setHealth({ state: "idle" });
+  // Asking a question takes the chat full screen: the red picture grows from
+  // the window to cover the viewport, and the conversation scrolls inside it
+  // instead of moving the page. Scrolling the page (or Escape) zooms it back
+  // out into the normal window.
+  const [full, setFull] = React.useState(false);
+  const [slotH, setSlotH] = React.useState<number | null>(null);
+  const slotRef = React.useRef<HTMLDivElement>(null);
+  const threadRef = React.useRef<HTMLDivElement>(null);
+  const fromRef = React.useRef<DOMRect | null>(null);
+  const busyRef = React.useRef(false);
+  const chatEl = () => slotRef.current?.firstElementChild as HTMLElement | null | undefined;
+
+  const enterFull = () => {
+    const el = chatEl();
+    if (full || busyRef.current || !el) return;
+    const r = el.getBoundingClientRect();
+    fromRef.current = r;
+    setSlotH(r.height);
+    setFull(true);
   };
 
-  const record = useCallback((prompt: string, result: SimResult, m: Mode) => {
-    setHistory((h) => [{ ...result, id: nextId.current++, prompt, mode: m }, ...h]);
-  }, []);
-
-  const planner: TslPlanner = useCallback(
-    async (prompt: string) => {
-      if (mode === "sim") {
-        const r = sim.query(prompt);
-        record(prompt, r, "sim");
-        return simTrace(prompt, r);
-      }
-      const r = await liveQuery(live, prompt);
-      record(prompt, r, "live");
-      return liveTrace(r, live.model || DEFAULT_LIVE.model);
-    },
-    [mode, sim, live, record]
-  );
-
-  const send = (text: string) => setRequest({ text, id: Date.now() });
-
-  const reset = () => {
-    sim.clear();
-    setHistory([]);
-  };
-
-  const test = async () => {
-    setHealth({ state: "checking" });
-    const r = await checkHealth(live);
-    setHealth({ state: r.ok ? "ok" : "fail", detail: r.detail });
-  };
-
-  const stats = useMemo(() => {
-    const total = history.length;
-    const hits = history.filter((h) => h.outcome === "hit");
-    const misses = history.filter((h) => h.outcome === "miss");
-    const avg = (xs: HistoryItem[]) => (xs.length ? xs.reduce((a, b) => a + b.latencyMs, 0) / xs.length : null);
-    return {
-      total,
-      hitRate: total ? Math.round((hits.length / total) * 100) : 0,
-      saved: history.reduce((a, b) => a + b.savedUsd, 0),
-      spent: history.reduce((a, b) => a + b.costUsd, 0),
-      avgHit: avg(hits),
-      avgMiss: avg(misses),
-      refused: history.filter((h) => h.guardrail).length,
+  const exitFull = React.useCallback(() => {
+    const el = chatEl();
+    const slot = slotRef.current;
+    if (!full || busyRef.current || !el || !slot) return;
+    const done = () => {
+      busyRef.current = false;
+      setFull(false);
+      setSlotH(null);
     };
-  }, [history]);
+    if (reduced || typeof el.animate !== "function") return done();
+    busyRef.current = true;
+    const anim = el.animate([{ clipPath: "inset(0px 0px 0px 0px round 0px)" }, { clipPath: insetOf(slot.getBoundingClientRect()) }], {
+      duration: 520,
+      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+      fill: "forwards",
+    });
+    anim.onfinish = () => {
+      done();
+      anim.cancel();
+    };
+  }, [full, reduced]);
 
-  const latest = history[0];
-  const doneIds = new Set(history.filter((h) => h.mode === mode).map((h) => h.prompt));
-  const nextScenario = SCENARIOS.find((s) => !doneIds.has(s.prompt));
+  // Grow from the window's rectangle to the whole viewport.
+  React.useLayoutEffect(() => {
+    const el = chatEl();
+    const r = fromRef.current;
+    if (!full || !el || !r) return;
+    fromRef.current = null;
+    if (reduced || typeof el.animate !== "function") return;
+    busyRef.current = true;
+    const anim = el.animate([{ clipPath: insetOf(r) }, { clipPath: "inset(0px 0px 0px 0px round 0px)" }], {
+      duration: 680,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    });
+    anim.onfinish = anim.oncancel = () => {
+      busyRef.current = false;
+    };
+  }, [full, reduced]);
+
+  // While full screen, a page scroll or Escape zooms back out.
+  React.useEffect(() => {
+    if (!full) return;
+    const y0 = window.scrollY;
+    const onScroll = () => {
+      if (!busyRef.current && Math.abs(window.scrollY - y0) > 32) exitFull();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitFull();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full, exitFull]);
+
+  // Bring each new request into view inside the chat, without moving the page.
+  React.useEffect(() => {
+    if (!latest || latest.id === lastIdRef.current) return;
+    lastIdRef.current = latest.id;
+    const el = document.getElementById(`turn-${latest.id}`);
+    const thread = threadRef.current;
+    if (!el || !thread) return;
+    thread.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: reduced ? "auto" : "smooth" });
+  }, [latest, reduced]);
+
+  const ask = (prompt: string) => {
+    enterFull();
+    pg.send(prompt);
+  };
+
+  // The guided tour, session figures and history live in a drawer that slides
+  // in from the right, so the chat can use the whole width.
+  const [drawer, setDrawer] = React.useState(false);
+  const drawerRef = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    if (!drawer) return;
+    drawerRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawer(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
+  const tourDone = SCENARIOS.filter((s) => done.has(s.prompt)).length;
+  const pick = (prompt: string) => {
+    setDrawer(false);
+    ask(prompt);
+  };
+
+  const switchMode = (m: Mode, e?: React.MouseEvent) => {
+    if (m !== pg.mode) reveal(() => pg.setMode(m), e);
+  };
 
   return (
-    <>
-      <section className="tsl-sec sb-pg-head" data-sec="top">
-        <span className="tsl-cross" data-side="l" />
-        <span className="tsl-cross" data-side="r" />
-        <Kicker text="Playground" />
-        <h1 className="tsl-h1">See the Cache Decide, One Prompt at a Time</h1>
-        <p className="tsl-lead">
-          Send a prompt, then send it again in different words. Watch where the answer comes from, how long it takes and what
-          it costs, and see Sunborn refuse to reuse an answer when the meaning changed.
-        </p>
-      </section>
-
-      <section className="tsl-sec sb-pg" aria-label="Playground">
-        <span className="tsl-cross" data-side="l" />
-        <span className="tsl-cross" data-side="r" />
-        <div className="sb-pg-grid">
-          <div className="sb-pg-main">
-            <div className="sb-pg-bar">
-              <div className="tsl-seg sb-mode" role="tablist" aria-label="Playground mode">
+    <section className="pg" aria-labelledby="pg-title">
+      <div className="wrap">
+        <FieldCanvas field="redline" salt="sunborn-playground" live className="glass-stage pg-hero">
+          <header className="pg-head">
+            <div className="pg-title">
+              <span className="eyebrow">Playground</span>
+              <h1 className="h2" id="pg-title">
+                See the cache <em>decide.</em>
+              </h1>
+            </div>
+            <div className="pg-mode">
+              <div className="seg" role="radiogroup" aria-label="Gateway mode">
                 {(["sim", "live"] as const).map((m) => (
-                  <button key={m} type="button" role="tab" aria-selected={mode === m} aria-pressed={mode === m} onClick={() => {
-                      setRequest(null);
-                      setMode(m);
-                    }}>
+                  <button key={m} type="button" role="radio" aria-checked={pg.mode === m} onClick={(e) => switchMode(m, e)}>
                     {m === "sim" ? "Simulation" : "Live gateway"}
                   </button>
                 ))}
               </div>
-              <span className="sb-pg-mode-note">{mode === "sim" ? "In your browser · no key" : "Your gateway · your key stays in this tab"}</span>
+              <span className="pg-mode-note">{pg.mode === "sim" ? "Runs in your browser · no key" : "Your gateway · key stays in this tab"}</span>
             </div>
+          </header>
+        </FieldCanvas>
 
-            {mode === "sim" ? (
-              <p className="sb-note">
-                <b>Simulation mode.</b> Runs entirely in your browser with no gateway and no API key. The decision steps match
-                the real gateway, but matching is simplified and latency and cost figures are illustrative.
+        <div className="pg-grid">
+          <div className="pg-main">
+            {pg.mode === "sim" ? (
+              <p className="pg-banner">
+                <b>Simulation.</b> The decision order matches the gateway, but matching is simplified and latency and cost
+                figures are illustrative.
               </p>
             ) : (
-              <div className="sb-card sb-live">
-                <p className="sb-live-intro">
-                  Connect to a Sunborn gateway you are running yourself. Requests go straight from your browser to it, and your
-                  key is kept only in this tab. Setup steps are in the{" "}
-                  <a className="sb-a" href={blob("site/README.md")}>
-                    site README
-                  </a>
-                  .
-                </p>
-                <div className="sb-live-fields">
-                  <label>
-                    <span>Gateway URL</span>
-                    <input value={live.baseUrl} onChange={(e) => updateLive({ baseUrl: e.target.value })} spellCheck={false} />
-                  </label>
-                  <label>
-                    <span>Sunborn API key</span>
-                    <input
-                      type="password"
-                      value={live.apiKey}
-                      onChange={(e) => updateLive({ apiKey: e.target.value })}
-                      placeholder="x-api-key"
-                      autoComplete="off"
-                    />
-                  </label>
-                  <label>
-                    <span>Model</span>
-                    <input value={live.model} onChange={(e) => updateLive({ model: e.target.value })} spellCheck={false} />
-                  </label>
-                </div>
-                <div className="sb-live-test">
-                  <button type="button" className="tsl-mini" onClick={test} disabled={health.state === "checking"}>
-                    <Icon name="replay" size={12} />
-                    {health.state === "checking" ? "Checking…" : "Test connection"}
-                  </button>
-                  {health.state === "ok" ? (
-                    <span className="sb-ok" role="status">
-                      <Icon name="check" size={12} stroke={2} /> {health.detail}
-                    </span>
-                  ) : null}
-                  {health.state === "fail" ? (
-                    <span className="sb-bad" role="status">
-                      {health.detail}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+              <LivePanel pg={pg} />
             )}
 
-            <div className="tsl-hero-panel sb-pg-stage">
-              <Mosaic scene="silk" ramp={ramp} state={stageState.current} reduced={reduced} interactive />
-              <PromptCard
-                key={mode}
-                label={mode === "sim" ? "Sunborn gateway, simulated" : "Your Sunborn gateway"}
-                placeholder="Ask anything, then ask it again in different words"
-                suggestions={[]}
-                models={[mode === "sim" ? "Simulated" : live.model || DEFAULT_LIVE.model]}
-                modelHints={[mode === "sim" ? "Runs in this tab, no key" : "Sent to " + (live.baseUrl || DEFAULT_LIVE.baseUrl)]}
-                reduced={reduced}
-                planner={planner}
-                request={request}
-              />
-              <div className="tsl-hero-ruler" aria-hidden="true">
-                <span>{mode === "sim" ? "SIMULATION" : "LIVE GATEWAY"}</span>
-                <span>{history.length} REQUESTS</span>
+            <div ref={slotRef} className="pg-chat-slot" style={slotH ? { height: slotH } : undefined}>
+            <FieldCanvas field="redline" salt="sunborn-chat" live className={"pg-chat" + (full ? " is-full" : "")}>
+              <div className="pg-glass">
+                <div ref={threadRef} className="pg-thread" aria-live="polite">
+                  {pg.turns.length === 0 ? (
+                    <div className="pg-empty">
+                      <div className="pg-empty-grid" aria-hidden="true">
+                        {Array.from({ length: 9 }, (_, i) => (
+                          <i key={i} data-a={i === 4 ? "" : undefined} />
+                        ))}
+                      </div>
+                      <h2 className="h3">Ask anything. Then ask it again in other words.</h2>
+                      <p className="muted">
+                        The cache starts empty, so the first request always goes to the model. Follow the guided tour to see an
+                        exact hit, a semantic hit and a refused reuse.
+                      </p>
+                      {nextScenario ? (
+                        <button type="button" className="btn btn-line" onClick={() => ask(nextScenario.prompt)} disabled={pg.pending}>
+                          Start the guided tour
+                          <Icon name="arrow" size={15} />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    pg.turns.map((t) => (
+                      <div key={t.id} id={`turn-${t.id}`} className="pg-turn">
+                        <TurnView turn={t} latest={t.id === latest?.id} animate={!reduced} onAskAgain={(p) => ask(p)} />
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="pg-dock">
+                  {nextScenario ? (
+                    <button type="button" className="pg-next" onClick={() => ask(nextScenario.prompt)} disabled={pg.pending}>
+                      <span className="mono">
+                        Tour {SCENARIOS.indexOf(nextScenario) + 1}/{SCENARIOS.length}
+                      </span>
+                      <b>{nextScenario.label}</b>
+                      <span className="pg-next-q">“{nextScenario.prompt}”</span>
+                      <Icon name="arrow-up" size={14} />
+                    </button>
+                  ) : null}
+                  <Composer
+                    label="Prompt"
+                    placeholder={pg.mode === "sim" ? "Ask anything, then ask it again in different words" : `Send a prompt to ${pg.live.baseUrl || DEFAULT_LIVE.baseUrl}`}
+                    busy={pg.pending}
+                    onSend={(t) => ask(t)}
+                    autoFocus
+                    hint={
+                      <>
+                        <span className="mono">{pg.mode === "sim" ? "simulated" : pg.live.model || DEFAULT_LIVE.model}</span>
+                        <span className="composer-kbd">Enter to send · Shift+Enter for a new line</span>
+                      </>
+                    }
+                  />
+                </div>
               </div>
+            </FieldCanvas>
             </div>
-
-            <div aria-live="polite">{latest ? <ResultCard item={latest} /> : <EmptyState />}</div>
-
-            {history.length > 1 ? (
-              <div className="sb-history">
-                <h2 className="tsl-kicker">Earlier requests</h2>
-                <ul>
-                  {history.slice(1).map((h) => {
-                    const v = verdict(h);
-                    return (
-                      <li key={h.id}>
-                        <span className="sb-history-q">{h.prompt}</span>
-                        <span className="sb-history-ms">{ms(h.latencyMs)}</span>
-                        <span className="sb-tag" data-tone={v.tone}>
-                          {v.label}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : null}
           </div>
 
-          <aside className="sb-pg-side">
-            <div className="sb-card">
-              <div className="tsl-card-head">
+        </div>
+
+        <button
+          type="button"
+          className="pg-drawer-tab"
+          aria-expanded={drawer}
+          aria-controls="pg-drawer"
+          onClick={() => setDrawer((d) => !d)}
+          data-hidden={drawer ? "" : undefined}
+        >
+          <span>Guided tour</span>
+          <span className="mono">
+            {tourDone}/{SCENARIOS.length}
+          </span>
+        </button>
+        <div className="pg-scrim" data-open={drawer ? "" : undefined} onClick={() => setDrawer(false)} aria-hidden="true" />
+        <aside
+          id="pg-drawer"
+          ref={drawerRef}
+          tabIndex={-1}
+          className="pg-side pg-drawer"
+          aria-label="Guided tour and session"
+          data-open={drawer ? "" : undefined}
+          inert={!drawer}
+        >
+          <div className="pg-drawer-head">
+            <b>Tour and session</b>
+            <button type="button" className="icon-btn" onClick={() => setDrawer(false)} aria-label="Close">
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+            <div className="card">
+              <div className="card-head">
                 <b>Guided tour</b>
-                <span className="tsl-pill">
-                  <i />
-                  {SCENARIOS.filter((s) => doneIds.has(s.prompt)).length}/{SCENARIOS.length}
+                <span className="mono muted">
+                  {tourDone}/{SCENARIOS.length}
                 </span>
               </div>
-              <p className="sb-muted">Click in order. Each step uses what the cache learned before it.</p>
-              <ol className="sb-tour">
+              <p className="card-sub">Click in order. Each step uses what the cache learned before it.</p>
+              <ol className="tour">
                 {SCENARIOS.map((s, i) => {
-                  const done = doneIds.has(s.prompt);
+                  const isDone = done.has(s.prompt);
                   const isNext = nextScenario?.id === s.id;
                   return (
                     <li key={s.id}>
-                      <button type="button" onClick={() => send(s.prompt)} data-next={isNext ? "" : undefined} data-done={done ? "" : undefined}>
-                        <span className="sb-tour-n" aria-hidden="true">
-                          {done ? <Icon name="check" size={11} stroke={2} /> : i + 1}
+                      <button
+                        type="button"
+                        onClick={() => pick(s.prompt)}
+                        disabled={pg.pending}
+                        data-next={isNext ? "" : undefined}
+                        data-done={isDone ? "" : undefined}
+                      >
+                        <span className="tour-n" aria-hidden="true">
+                          {isDone ? <Icon name="check" size={11} stroke={2.4} /> : i + 1}
                         </span>
-                        <span className="sb-tour-body">
+                        <span className="tour-body">
                           <b>{s.label}</b>
                           <small>“{s.prompt}”</small>
-                          <em>Expect: {s.expect}</em>
+                          {pg.mode === "sim" ? <em>Expect: {s.expect}</em> : null}
                         </span>
                       </button>
                     </li>
@@ -278,87 +312,124 @@ function PlaygroundBody() {
               </ol>
             </div>
 
-            <div className="sb-card">
-              <div className="tsl-card-head">
+            <div className="card">
+              <div className="card-head">
                 <b>This session</b>
-                <button type="button" className="tsl-mini" onClick={reset}>
-                  <Icon name="replay" size={12} />
+                <button type="button" className="icon-btn" onClick={pg.reset} disabled={pg.pending}>
+                  <Icon name="trash" size={13} />
                   Reset
                 </button>
               </div>
-              <dl className="tsl-metrics sb-metrics">
+              <p className="card-sub">{pg.mode === "sim" ? "Simulation requests only. Figures are illustrative." : "Live requests only. Latency is the round trip from your browser; cost is estimated from the gateway's token counts."}</p>
+              <dl className="stats">
                 <Stat label="Requests" value={String(stats.total)} />
                 <Stat label="Hit rate" value={`${stats.hitRate}%`} />
-                <Stat label="Saved" value={usd(stats.saved)} tone="ok" />
-                <Stat label="Spent" value={usd(stats.spent)} />
                 <Stat label="Avg hit" value={stats.avgHit === null ? "–" : ms(stats.avgHit)} />
                 <Stat label="Avg miss" value={stats.avgMiss === null ? "–" : ms(stats.avgMiss)} />
-                <Stat label="Unsafe reuses blocked" value={String(stats.refused)} tone="warn" wide />
+                <Stat label={pg.mode === "sim" ? "Saved" : "Saved (est.)"} value={usd(stats.saved)} tone="hit" />
+                <Stat label={pg.mode === "sim" ? "Spent" : "Spent (est.)"} value={usd(stats.spent)} />
+                {pg.mode === "sim" ? <Stat label="Unsafe reuses refused" value={String(stats.refused)} tone="refuse" wide /> : null}
               </dl>
-              {mode === "sim" ? <p className="sb-muted sb-small">Costs use the Gemini list prices configured in the gateway.</p> : null}
             </div>
 
-            <a className="tsl-btn tsl-btn-line sb-back" href={`${BASE_PATH}/#product`}>
-              How the gateway decides
-              <Icon name="arrow" />
-            </a>
+            {pg.turns.length > 0 ? (
+              <div className="card">
+                <div className="card-head">
+                  <b>History</b>
+                  <span className="mono muted">{pg.turns.length}</span>
+                </div>
+                <ul className="history">
+                  {[...pg.turns].reverse().map((t) => {
+                    const o = outcomeOf(t);
+                    const lat = latencyOf(t);
+                    return (
+                      <li key={t.id}>
+                        <a href={`#turn-${t.id}`} onClick={() => setDrawer(false)} data-tone={o ?? t.status}>
+                          <i aria-hidden="true" />
+                          <span className="history-q">{t.prompt}</span>
+                          <span className="history-meta mono">
+                            {t.status === "pending" ? "…" : t.status === "error" ? "error" : o ? OUTCOME_LABEL[o].split(" ·")[0] : ""}
+                            {lat !== null ? ` · ${ms(lat)}` : ""}
+                          </span>
+                          <span className="sr-only">{t.mode === "sim" ? "simulated" : "live"}</span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </aside>
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
-function Stat({ label, value, tone, wide }: { label: string; value: string; tone?: "ok" | "warn"; wide?: boolean }) {
+/** clip-path inset that shows only the given viewport rectangle. */
+function insetOf(r: DOMRect): string {
+  const t = Math.max(0, r.top);
+  const l = Math.max(0, r.left);
+  const b = Math.max(0, window.innerHeight - r.bottom);
+  const rt = Math.max(0, window.innerWidth - r.right);
+  return `inset(${t}px ${rt}px ${b}px ${l}px round 30px)`;
+}
+
+function LivePanel({ pg }: { pg: ReturnType<typeof usePlayground> }) {
+  const { live, updateLive, health, test } = pg;
   return (
-    <div className="tsl-metric" data-tone={tone} data-wide={wide ? "" : undefined}>
-      <dt>
-        <small>{label}</small>
-      </dt>
-      <dd>
-        <b>{value}</b>
-      </dd>
+    <div className="live">
+      <div className="live-head">
+        <span className="live-icon" aria-hidden="true">
+          <Icon name="plug" size={15} />
+        </span>
+        <p>
+          Requests go straight from your browser to a Sunborn gateway you run, and your key is kept only in this tab. Setup is in
+          the{" "}
+          <a className="link" href={blob("site/README.md")}>
+            site README
+          </a>
+          .
+        </p>
+      </div>
+      <div className="live-fields">
+        <label>
+          <span>Gateway URL</span>
+          <input value={live.baseUrl} onChange={(e) => updateLive({ baseUrl: e.target.value })} spellCheck={false} inputMode="url" />
+        </label>
+        <label>
+          <span>Sunborn API key</span>
+          <input type="password" value={live.apiKey} onChange={(e) => updateLive({ apiKey: e.target.value })} placeholder="x-api-key" autoComplete="off" />
+        </label>
+        <label>
+          <span>Model</span>
+          <input value={live.model} onChange={(e) => updateLive({ model: e.target.value })} spellCheck={false} />
+        </label>
+      </div>
+      <div className="live-test">
+        <button type="button" className="btn btn-line btn-sm" onClick={test} disabled={health.state === "checking"}>
+          <Icon name="redo" size={13} />
+          {health.state === "checking" ? "Checking…" : "Test connection"}
+        </button>
+        {health.state === "ok" ? (
+          <span className="live-ok" role="status">
+            <Icon name="check" size={13} stroke={2.2} /> {health.detail}
+          </span>
+        ) : null}
+        {health.state === "fail" ? (
+          <span className="live-bad" role="status">
+            {health.detail}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-function EmptyState() {
-  return <div className="sb-empty">Send a prompt or start the guided tour. The cache starts empty, so the first request always goes to the model.</div>;
-}
-
-function ResultCard({ item }: { item: HistoryItem }) {
-  const v = verdict(item);
+function Stat({ label, value, tone, wide }: { label: string; value: string; tone?: "hit" | "refuse"; wide?: boolean }) {
   return (
-    <article className="sb-card sb-result">
-      <div className="tsl-card-head">
-        <span className="sb-tag" data-tone={v.tone}>
-          {v.label}
-        </span>
-        <b>{item.mode === "sim" ? "Simulated" : "Live gateway"}</b>
-      </div>
-      <p className="sb-asked">
-        <span>You asked</span> “{item.prompt}”
-      </p>
-      <dl className="tsl-metrics sb-metrics sb-metrics-4">
-        <Stat label="Latency" value={ms(item.latencyMs)} />
-        <Stat label="Cost" value={usd(item.costUsd)} />
-        <Stat label="Saved" value={usd(item.savedUsd)} tone={item.savedUsd ? "ok" : undefined} />
-        <Stat label="Tier" value={item.tier} />
-      </dl>
-      {item.mode === "sim" && item.matchedPrompt && item.tier !== "c1_exact" ? (
-        <p className="sb-muted">
-          Closest cached prompt: “{item.matchedPrompt}” (similarity {item.similarity.toFixed(2)})
-        </p>
-      ) : null}
-      {item.guardrail ? (
-        <div className="sb-guard">
-          <b>Guardrail: {item.guardrail}</b>
-          <p>
-            The wording is close enough that a plain similarity cache would have returned the cached answer, which would have
-            been wrong here. Sunborn sent it to the model instead.
-          </p>
-        </div>
-      ) : null}
-    </article>
+    <div className="stat" data-tone={tone} data-wide={wide ? "" : undefined}>
+      <dt>{label}</dt>
+      <dd className="mono">{value}</dd>
+    </div>
   );
 }

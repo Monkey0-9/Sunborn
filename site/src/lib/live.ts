@@ -1,4 +1,4 @@
-import { originCost, type SimResult } from "./sim-cache.mjs";
+import { estimateTokens } from "./sim-cache.mjs";
 
 export interface LiveSettings {
   baseUrl: string;
@@ -11,6 +11,30 @@ export const DEFAULT_LIVE: LiveSettings = {
   apiKey: "",
   model: "gemini-3.5-flash-lite",
 };
+
+/**
+ * What a real gateway response tells us. The OpenAI-compatible endpoint
+ * reports only whether the answer was cached and which tier served it, so
+ * nothing here describes similarity scores or guardrail outcomes.
+ */
+export interface LiveResult {
+  outcome: "hit" | "miss";
+  /** "cached" means the gateway reported a cache hit without naming the tier. */
+  tier: "c1_exact" | "c2_semantic" | "cached" | "origin";
+  answer: string;
+  /** Round trip measured in this browser, including network. */
+  latencyMs: number;
+  requestId: string | null;
+  model: string | null;
+  usage: { prompt: number; completion: number; total: number } | null;
+  /** Estimated at the Gemini list prices configured in the gateway. */
+  costUsd: number;
+  savedUsd: number;
+}
+
+// Gemini list prices configured in crates/sunborn-gateway/src/state.rs.
+const PRICE_IN_PER_TOKEN = 1.25 / 1_000_000;
+const PRICE_OUT_PER_TOKEN = 5.0 / 1_000_000;
 
 function cleanBase(url: string) {
   return url.trim().replace(/\/+$/, "");
@@ -36,7 +60,7 @@ export async function checkHealth(settings: LiveSettings): Promise<{ ok: boolean
 }
 
 /** Sends one prompt through a real Sunborn gateway's OpenAI-compatible endpoint. */
-export async function liveQuery(settings: LiveSettings, prompt: string): Promise<SimResult> {
+export async function liveQuery(settings: LiveSettings, prompt: string): Promise<LiveResult> {
   const base = cleanBase(settings.baseUrl);
   const started = performance.now();
   let res: Response;
@@ -68,20 +92,28 @@ export async function liveQuery(settings: LiveSettings, prompt: string): Promise
 
   const answer: string = body.choices?.[0]?.message?.content ?? "";
   const cached = Boolean(body.sunborn_cached);
-  const rawTier: string = body.sunborn_tier || (cached ? "cached" : "origin");
-  const tier = rawTier === "c1_exact" || rawTier === "c2_semantic" ? rawTier : cached ? "c2_semantic" : "origin";
-  const cost = originCost(prompt, answer);
+  const rawTier: string = body.sunborn_tier || "";
+  const tier: LiveResult["tier"] =
+    rawTier === "c1_exact" || rawTier === "c2_semantic" ? rawTier : cached ? "cached" : "origin";
+
+  const u = body.usage;
+  const usage =
+    u && typeof u.prompt_tokens === "number"
+      ? { prompt: u.prompt_tokens, completion: u.completion_tokens ?? 0, total: u.total_tokens ?? u.prompt_tokens + (u.completion_tokens ?? 0) }
+      : null;
+  const cost = usage
+    ? usage.prompt * PRICE_IN_PER_TOKEN + usage.completion * PRICE_OUT_PER_TOKEN
+    : estimateTokens(prompt) * PRICE_IN_PER_TOKEN + estimateTokens(answer) * PRICE_OUT_PER_TOKEN;
 
   return {
     outcome: cached ? "hit" : "miss",
     tier,
     answer,
-    matchedPrompt: null,
-    similarity: cached ? 1 : 0,
     latencyMs,
+    requestId: typeof body.id === "string" ? body.id : null,
+    model: typeof body.model === "string" ? body.model : null,
+    usage,
     costUsd: cached ? 0 : cost,
     savedUsd: cached ? cost : 0,
-    guardrail: null,
-    naiveWouldReuse: false,
   };
 }

@@ -213,7 +213,7 @@ gh issue create \
 ### Issue Body:
 ```markdown
 ## Summary
-The repository contains a standalone Next.js public showcase site and playground in `site/` with its own `package.json` (`next`, `react`, `gsap`). However, `.github/workflows/ci.yml` only runs checks for `frontend/` and completely omits `site/`. In clean repository checkouts, running `npm run lint` in `site/` fails due to uninstalled node modules (`tsc not found`).
+The repository contains a standalone Next.js public showcase site and playground in `site/` with its own `package.json` (`next`, `react`). However, `.github/workflows/ci.yml` only runs checks for `frontend/` and completely omits `site/`. In clean repository checkouts, running `npm run lint` in `site/` fails due to uninstalled node modules (`tsc not found`).
 
 ## Current Source Evidence
 - `.github/workflows/ci.yml`: defines jobs `backend-verification`, `documentation-verification`, `frontend-verification`, `sdk-python-verification`, `sdk-typescript-verification`. No job exists for `site/`.
