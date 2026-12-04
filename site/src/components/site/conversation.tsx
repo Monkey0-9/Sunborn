@@ -12,14 +12,17 @@ export function TurnView({
   animate,
   onAskAgain,
   compact = false,
+  pathOpen = false,
 }: {
   turn: Turn;
   latest: boolean;
   animate: boolean;
   onAskAgain?: (prompt: string) => void;
   compact?: boolean;
+  /** Start with the decision path shown (the home page preview). */
+  pathOpen?: boolean;
 }) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(pathOpen);
   const [copied, setCopied] = React.useState(false);
   React.useEffect(() => {
     if (!latest) setOpen(false);

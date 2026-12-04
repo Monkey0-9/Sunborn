@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import LongExposure, { type LxCase, type LxFaq, type LxService, type LxStat, type LxStep } from "@/components/template/long-exposure";
+import LongExposure, { type LxCase, type LxFaq, type LxService, type LxStep } from "@/components/template/long-exposure";
 import { Icon } from "./icons";
 import { FieldCanvas } from "@/components/template/field";
 import { useInView, useReducedMotion } from "./hooks";
@@ -18,26 +18,26 @@ const PLAYGROUND = `${BASE_PATH}/playground/`;
  *   research/results/adversarial_run.json
  *   research/results/heldout_generalization_run.json
  *   benchmarks/results/competitive_benchmark_run.json
- * Reason codes come from crates/sunborn-semantic/src/decision.rs.
+ * The "Built with" marquee lists only what this repository uses: Cargo.toml,
+ * deploy/ (compose, k8s, helm), formal/ (TLA+), site/ and sdk/typescript.
  */
 
-const REASON_CODES = [
-  "SEMANTIC_SIMILARITY_MATCH",
-  "STAGE2_STRUCTURAL_GUARDRAIL_VIOLATION",
-  "STAGE4_VERIFICATION_CASCADE_PASSED",
-  "BORDERLINE_SIMILARITY_REVALIDATE",
-  "NO_SEMANTIC_CANDIDATE_FOUND",
-  "STAGE4_BELOW_CALIBRATED_SIMILARITY_BOUND",
-  "HIGH_RISK_REVALIDATE",
-  "CONTEXT_DIGEST_MISMATCH",
-  "STAGE3_CAUSAL_DEPENDENCY_STALE",
-  "AMBIGUOUS_SEMANTIC_CANDIDATES",
+// What Sunborn is built with, for the marquee. Each one is in this repository.
+const STACK = [
+  "Rust",
+  "Tokio",
+  "Axum",
+  "Qdrant",
+  "DragonflyDB",
+  "PostgreSQL",
+  "Ed25519",
+  "TLA+",
+  "Kubernetes",
+  "Helm",
+  "Next.js",
+  "TypeScript",
 ];
 
-const STATS: LxStat[] = [
-  { value: 13241, suffix: " req/s", label: "Gateway throughput, in process" },
-  { value: 0.07, decimals: 3, suffix: " ms", label: "P50 gateway overhead" },
-];
 
 const SERVICES: LxService[] = [
   {
@@ -304,9 +304,8 @@ export function Home() {
         word: "Sunborn",
         trust: "Open source · Rust · Apache 2.0",
       }}
-      clientsTitle="Every decision carries a reason code"
-      clients={REASON_CODES}
-      stats={STATS}
+      clientsTitle="Built with"
+      clients={STACK}
       demo={<PlaygroundPreview />}
       services={{ kicker: "Inside the gateway", title: "Two caches.\nOne strict referee.", items: SERVICES }}
       process={{
@@ -379,6 +378,56 @@ export function Home() {
 
 /* --------------------------------------------------- live playground preview */
 
+/** The preview heading, typed out once when it scrolls into view. */
+function TypedHeading({ lines }: { lines: string[] }) {
+  const ref = React.useRef<HTMLHeadingElement>(null);
+  const inView = useInView(ref, "0px 0px -15% 0px", true);
+  const reduced = useReducedMotion();
+  const full = lines.join("\n");
+  const [n, setN] = React.useState(0);
+  React.useEffect(() => {
+    if (reduced) {
+      setN(full.length);
+      return;
+    }
+    if (!inView) return;
+    // Driven by elapsed time, so a busy frame skips ahead instead of slowing the typing.
+    const start = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const i = Math.min(full.length, Math.floor((now - start) / 42));
+      setN(i);
+      if (i < full.length) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [inView, reduced, full]);
+  const typed = full.slice(0, n);
+  const done = n >= full.length;
+  return (
+    <h2 ref={ref} className="lx-h2 lx-serif typed" aria-label={lines.join(" ")}>
+      {/* The full text holds the space so nothing below moves while typing. */}
+      <span className="typed-ghost" aria-hidden="true">
+        {lines.map((l, i) => (
+          <React.Fragment key={i}>
+            {i ? <br /> : null}
+            {l}
+          </React.Fragment>
+        ))}
+      </span>
+      <span className="typed-text" aria-hidden="true">
+        {typed.split("\n").map((l, i) => (
+          <React.Fragment key={i}>
+            {i ? <br /> : null}
+            {l}
+          </React.Fragment>
+        ))}
+        <i className="typed-caret" data-done={done ? "" : undefined} />
+      </span>
+    </h2>
+  );
+}
+
 function PlaygroundPreview() {
   const pg = usePlayground({ persistLive: false });
   const reduced = useReducedMotion();
@@ -435,11 +484,7 @@ function PlaygroundPreview() {
     <>
       <div className="lx-head lx-rv">
         <span className="lx-pill">The playground</span>
-        <h2 className="lx-h2 lx-serif">
-          Watch the cache decide,
-          <br />
-          one prompt at a time.
-        </h2>
+        <TypedHeading lines={["Watch the cache decide,", "one prompt at a time."]} />
         <p className="lx-lede">
           This is the real playground running in your browser. Ask a question, ask it again, then reword it, and follow the
           path each request takes.
@@ -468,7 +513,7 @@ function PlaygroundPreview() {
                 </div>
               ) : (
                 recent.map((t) => (
-                  <TurnView key={t.id} turn={t} latest={t.id === pg.turns[pg.turns.length - 1]?.id} animate={!reduced} onAskAgain={(p) => pg.send(p)} />
+                  <TurnView key={t.id} turn={t} latest={t.id === pg.turns[pg.turns.length - 1]?.id} animate={!reduced} pathOpen onAskAgain={(p) => pg.send(p)} />
                 ))
               )}
             </div>

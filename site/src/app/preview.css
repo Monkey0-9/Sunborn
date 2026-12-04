@@ -297,3 +297,58 @@
     display: none;
   }
 }
+
+/* ---------- home: "Built with" marquee, a little more prominent ---------- */
+.lx-root .lx-clients-title {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lx-root .lx-marquee {
+  margin-top: 26px;
+  padding: 6px 0;
+}
+.lx-root .lx-marquee .lx-tag {
+  gap: 12px;
+  font-family: var(--lx-sans, inherit);
+  font-size: clamp(19px, 1.9cqw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--lx-ink);
+}
+
+/* ---------- home: typed playground heading ---------- */
+.typed {
+  display: grid;
+}
+.typed > span {
+  grid-area: 1 / 1;
+}
+.typed-ghost {
+  visibility: hidden;
+}
+.typed-caret {
+  display: inline-block;
+  width: 0.06em;
+  height: 0.9em;
+  margin-left: 0.06em;
+  vertical-align: -0.08em;
+  background: currentColor;
+  animation: typed-blink 1s steps(1) infinite;
+}
+.typed-caret[data-done] {
+  animation: typed-blink 1s steps(1) 3 forwards;
+}
+@keyframes typed-blink {
+  50% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typed-caret {
+    display: none;
+  }
+}
