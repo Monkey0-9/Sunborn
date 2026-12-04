@@ -1,0 +1,406 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+
+\begin{document}
+
+\title{Sunborn: Securing Semantic Caching in Agentic LLMs via Five-Gate Fail-Closed Verification}
+
+\author{\IEEEauthorblockN{Praveen P, Manoj S Y, S Mourya Roopesh Reddy, Chittem Rohitha}
+\IEEEauthorblockA{\textit{BMS Institute of Technology and Management (BMSIT), Bengaluru, India} \\
+\textit{Under the guidance of Dr. Kantharaju} \\
+Repository: \url{https://github.com/Monkey0-9/Sunborn}}
+}
+
+\maketitle
+
+\begin{abstract}
+Production Large Language Model (LLM) and Retrieval-Augmented Generation (RAG) gateways face a fundamental tension between execution cost and semantic correctness. Conventional exact-match caches achieve negligible hit rates on natural-language paraphrases, whereas naive vector-similarity caches suffer catastrophic false hits under negation flips, numeric shifts, entity swaps, stale retrieval corpora, cross-tenant collisions, and non-idempotent tool side effects. We present \textbf{Sunborn}, a fail-closed, multi-tenant semantic execution gateway implemented in Rust (14 workspace crates and 2 verification binaries). Sunborn enforces a unified five-gate runtime eligibility contract, $\text{EligibleReuse} = G_1 \land G_2 \land G_3 \land G_4 \land G_5$, integrating: ($G_1$) RFC~8785 JSON Canonicalization Scheme (JCS), Unicode NFC, and deterministic \texttt{StructuralFingerprint} guardrails covering ASCII and nine Indic numeral scripts; ($G_2$) strict tenant/application/model/session isolation with 32-byte \texttt{ContextDigest} Merkle-lineage binding and task-stratified conformal risk bounds; ($G_3$) five-dimensional causal freshness and SIMD-compressed 64-bit Roaring Bitmap dependency invalidation backed by Non-Accelerator Authority over PostgreSQL; ($G_4$) an algebraic \texttt{EffectClass} lattice and \texttt{SubgraphPlanner} preventing transitive side-effect replay in agentic DAGs; and ($G_5$) Ed25519 Proof-Carrying Semantic Reuse (\texttt{ProofCertificate}) verified independently by \texttt{sunborn-verify}. Distributed safety and liveness invariants are model-checked in TLA+ across six specifications. Empirically, Sunborn's L1 cache tier sustains $1{,}638{,}227\text{ req/s}$ ($0.3\,\mu\text{s}$ P50, $1.1\,\mu\text{s}$ P99), while the full in-process Axum stack sustains $13{,}241.1\text{ req/s}$ ($0.070\text{ ms}$ P50, $0.166\text{ ms}$ P99). In live five-gate ablations ($N=28$), false hits drop monotonically from $16$ (unfiltered semantic) to $8$ ($G_1{+}G_2$), $4$ ($+G_3$), $1$ ($+G_4$), and $0$ ($+G_5$). On a $2{,}400$-pair blind out-of-sample evaluation, Sunborn achieves $100\%$ precision ($0\text{ FP}$ over $2{,}000$ negatives, $99.9\%$ Clopper-Pearson upper bound $0.3448\%$) at $75.0\%$ recall, while transparently reporting abstention behavior on external unseen corpora under deterministic embedders.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Semantic Caching, Agentic AI, Proof-Carrying Reuse, Conformal Risk Control, Roaring Bitmaps, TLA+, Effect Systems, Multi-Tenant Isolation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Frontier LLM applications and agentic RAG pipelines incur substantial inference latency and token expenditure. Caching repeated computations is an obvious lever, yet \emph{responsible} reuse in generative and agentic workloads is fundamentally harder than web or key-value caching. String-exact caches miss virtually all natural-language paraphrases. Conversely, deploying approximate nearest-neighbor (ANN) vector search with a fixed cosine threshold introduces five structural failure modes:
+\begin{enumerate}
+    \item \textbf{The Semantic Inversion Fallacy:} High-dimensional embeddings map antonymous, negated, or numerically shifted queries (e.g., ``transfer \$100'' vs.\ ``transfer \$1000'', or ``approve'' vs.\ ``do not approve'') to nearly identical cosine neighborhoods.
+    \item \textbf{Context and Cross-Tenant Leakage:} Identical user prompts executed under different system prompts, retrieved RAG chunks, or tenant/session scopes yield incompatible or confidential outputs.
+    \item \textbf{Silent Causal Drift:} Updates to underlying knowledge-base documents, access permissions, or model weights silently invalidate cached answers unless dependency lineage is tracked and fenced transactionally.
+    \item \textbf{Side-Effect Replay in Agent DAGs:} Caching an agent plan or tool subgraph that includes non-idempotent mutations (e.g., payment execution, database writes, webhook dispatch) causes catastrophic duplicate or skipped side effects.
+    \item \textbf{Unverifiable Reuse Provenance:} Without cryptographic binding between an execution's inputs, dependency state, and output, neither the gateway nor an external auditor can verify why a cached response was served.
+\end{enumerate}
+
+Sunborn resolves these failure modes by treating every cache hit as a \emph{safety-critical, proof-carrying decision} rather than a heuristic shortcut (Figure~\ref{fig:arch}). Its core architectural invariant is \textbf{fail-closed five-gate eligibility}: a candidate response may be reused if and only if all five orthogonal gates ($G_1$--$G_5$) pass and emit a structured \texttt{FiveGateEvidence} record.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_five_gate_architecture.png}
+\caption{Sunborn fail-closed five-gate execution pipeline, Non-Accelerator Authority (PostgreSQL + Roaring Bitmaps), and independent offline verification (\texttt{sunborn-verify}).}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Contributions}
+This paper makes the following verified contributions:
+\begin{itemize}
+    \item \textbf{Unified Five-Gate Execution Contract (\S\ref{sec:contract}):} A formal equivalence hierarchy ($C_0$--$C_3$) coupled to $\text{EligibleReuse} = G_1 \land G_2 \land G_3 \land G_4 \land G_5$ in \texttt{sunborn-gateway} (Algorithm~\ref{alg:fivegate}).
+    \item \textbf{Deterministic Guardrails \& Conformal Risk (\S\ref{sec:guardrails}):} RFC~8785 JCS + Unicode NFC canonicalization, \texttt{StructuralFingerprint} pre-filters supporting ASCII and nine Indic numeral scripts, 32-byte \texttt{ContextDigest} lineage binding, and task-stratified conformal risk calibration.
+    \item \textbf{Roaring-Bitmap Lineage \& Non-Accelerator Authority (\S\ref{sec:freshness}):} Five-dimensional freshness (\texttt{FreshnessVector}) and compressed 64-bit Roaring Bitmaps ($0.70\text{ B/edge}$) over an authoritative PostgreSQL epoch-fenced state store.
+    \item \textbf{Effect-Aware Agentic DAGs \& PCSR (\S\ref{sec:effects}):} An algebraic \texttt{EffectClass} lattice with transitive taint propagation (Algorithm~\ref{alg:dag}) and Ed25519 \texttt{ProofCertificate} issuance verified offline by \texttt{sunborn-verify}.
+    \item \textbf{Formal Safety Proofs, TLA+ & Empirical Evaluation (\S\ref{sec:formal}--\ref{sec:eval}):} Four formal safety theorems, six TLA+ specifications model-checked with TLC, microbenchmarks, live five-gate ablations, external-corpus ablations, and explicit threats to validity.
+\end{itemize}
+
+\section{Threat Model and Equivalence Hierarchy}
+\label{sec:contract}
+
+\subsection{Threat Model and Trust Boundaries}
+We consider a multi-tenant AI gateway serving untrusted client applications over shared compute, vector, and cache infrastructure. Our Trusted Computing Base (TCB) comprises the Rust gateway binary (\texttt{sunborn-gateway}), the authoritative PostgreSQL state store, the Ed25519 signing keys (\texttt{ed25519-dalek 3.0}), and the offline auditor (\texttt{sunborn-verify}). Operational accelerators—including the in-memory L1 cache, Dragonfly/Redis, and Qdrant vector indices—are treated as \emph{untrusted, reconstructible state}. We defend against six adversarial and fault classes: (1) cross-tenant and cross-session cache collisions; (2) semantic inversion attacks (negation flips, numeric shifts, entity swaps, and Unicode Indic numeral spoofing); (3) prompt-injection and cache-poisoning probes; (4) stale-epoch reads under replication lag or partial invalidation failures; (5) replay of non-idempotent mutating tools in agent DAGs; and (6) feedback-event replay inflation.
+
+\subsection{Formal Equivalence Classes ($C_0$--$C_3$)}
+Sunborn partitions incoming requests into four hierarchical equivalence classes:
+\begin{itemize}
+    \item \textbf{Class $C_0$ (Exact Byte Match):} Bitwise equality of raw request payloads scoped to tenant and application.
+    \item \textbf{Class $C_1$ (Canonical Equivalence):} Syntactically normalized requests under RFC~8785 JSON Canonicalization Scheme (JCS)~\cite{rundensteiner2020rfc8785} and Unicode NFC normalization, gated by sampling determinism ($\text{temperature} = 0.0$ or explicit seed):
+    \begin{equation}
+        \mathcal{H}(r) = \text{SHA256}\big(\mathcal{T} \parallel \mathcal{A} \parallel \text{JCS}(\text{NFC}(r)) \parallel \text{Gate}(\tau, p, s)\big)
+    \end{equation}
+    where $\mathcal{T}$ is \texttt{TenantId} and $\mathcal{A}$ is \texttt{ApplicationId}.
+    \item \textbf{Class $C_{1.5}$ (Structural Fingerprint):} Deterministic syntactic and semantic-polarity invariant extraction over numeric literals, negation/antonym polarity, temporal tokens, entity tokens, quantifier scope, and role-bound numbers.
+    \item \textbf{Class $C_2$ (Conformal Semantic Equivalence):} Vector similarity evaluated \emph{iff} $C_{1.5}$ matches and the 32-byte \texttt{ContextDigest} is identical, thresholded via task-stratified conformal calibration.
+    \item \textbf{Class $C_3$ (Effect-Safe DAG Subgraph Reuse):} Partial execution memoization across tool-calling agent DAGs where only pure or version-verified read-only subgraphs are eligible for reuse.
+\end{itemize}
+
+\subsection{The Unified Five-Gate Contract}
+In \texttt{crates/sunborn-gateway/src/five\_gates.rs}, \texttt{FiveGateEvaluator} enforces:
+\begin{equation}
+    \text{EligibleReuse}(r, c) \triangleq G_1(r,c) \land G_2(r,c) \land G_3(r,c) \land G_4(r) \land G_5(r,c)
+\end{equation}
+Algorithm~\ref{alg:fivegate} specifies the short-circuit fail-closed decision procedure, and Table~\ref{tab:five_gates} maps each gate to its owning Rust crate.
+
+\begin{algorithm}[t]
+\caption{Five-Gate Fail-Closed Reuse Decision (\texttt{FiveGateEvaluator})}
+\label{alg:fivegate}
+\begin{algorithmic}[1]
+\REQUIRE Request $r$, \texttt{SecurityContext} $S$, Candidate $c$, Authoritative Epoch $E_{\text{auth}}$
+\ENSURE \texttt{Decision} $\in \{\text{REUSE}(c, \text{Evidence}), \text{ORIGIN\_MISS}\}$
+\IF{$\neg G_1.\text{MatchStructural}(r, c)$}
+    \RETURN $\text{ORIGIN\_MISS}$ \COMMENT{Numeric, negation, entity, or temporal mismatch}
+\ENDIF
+\IF{$\neg G_2.\text{AuthorizeContext}(r, S, c)$ \OR $r.\text{ContextDigest} \neq c.\text{ContextDigest}$}
+    \RETURN $\text{ORIGIN\_MISS}$ \COMMENT{Tenant/app/model/session/context mismatch}
+\ENDIF
+\IF{$\neg G_3.\text{VerifyFreshness}(c.\text{FreshnessVec}, E_{\text{auth}})$}
+    \RETURN $\text{ORIGIN\_MISS}$ \COMMENT{Stale document, perm, config, model, or epoch}
+\ENDIF
+\IF{$\neg G_4.\text{CheckEffects}(r.\text{tools}, r.\text{execution\_plan})$}
+    \RETURN $\text{ORIGIN\_MISS}$ \COMMENT{Mutating, tainted, or unclassified effect}
+\ENDIF
+\IF{$\neg G_5.\text{VerifyPCSR}(c.\text{ProofCert}, r.\text{stratum})$}
+    \RETURN $\text{ORIGIN\_MISS}$ \COMMENT{Ed25519/Merkle failure or conformal abstention}
+\ENDIF
+\RETURN $\text{REUSE}(c, \text{FiveGateEvidence}(G_1\dots G_5))$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[t]
+\centering
+\caption{Sunborn Five-Gate Runtime Eligibility Contract}
+\label{tab:five_gates}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Gate} & \textbf{Verification Scope} & \textbf{Primary Crate} \\
+\midrule
+$G_1$ & Identity, JCS/NFC, \texttt{StructuralFingerprint} & \texttt{sunborn-semantic} \\
+$G_2$ & Tenant, App, Model, Session/User, \texttt{ContextDigest} & \texttt{sunborn-gateway} \\
+$G_3$ & 5D Freshness, Epoch Leases, Roaring Lineage & \texttt{sunborn-freshness} \\
+$G_4$ & \texttt{EffectClass} \& \texttt{SubgraphPlanner} Taint & \texttt{sunborn-effects} \\
+$G_5$ & Ed25519 \texttt{ProofCertificate} \& Conformal Gate & \texttt{sunborn-proof} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Architecture}
+Sunborn is structured as a 14-crate Rust workspace (\texttt{edition = "2021"}, \texttt{rust-version = "1.80"}) with native OpenAI (\texttt{/v1/chat/completions}), Anthropic (\texttt{/v1/messages}), and unified (\texttt{/v1/requests}) ingress endpoints, plus two operational binaries (\texttt{sunborn-rebuild} and \texttt{sunborn-verify}).
+
+\subsection{Canonicalization, Structural & Grounding Guardrails ($G_1$)}
+\label{sec:guardrails}
+Before any vector lookup, \texttt{sunborn-semantic/src/guardrails.rs} computes a \texttt{StructuralFingerprint} extracting:
+\begin{enumerate}
+    \item \texttt{sorted\_numeric\_literals} and \texttt{ordered\_numeric\_sequence}, normalizing ASCII digits alongside nine Indic numeral scripts (Devanagari, Bengali, Tamil, Telugu, Kannada, Gujarati, Malayalam, Odia, and Gurmukhi);
+    \item \texttt{negation\_polarity\_bit} and \texttt{negation\_antonym\_tokens};
+    \item \texttt{temporal\_tokens}, \texttt{entity\_tokens}, \texttt{quantifier\_scope\_tokens}, and \texttt{role\_bound\_numeric\_tokens}.
+\end{enumerate}
+Any mismatch in these structural invariants causes immediate $G_1$ rejection in $<50\,\mu\text{s}$. For RAG responses, \texttt{sunborn-semantic/src/grounding.rs} enforces claim-level \textbf{grounding guardrails} via \texttt{EvidenceBundle} and \texttt{GroundingAttestation} (binding \texttt{source\_hashes}, \texttt{response\_numbers}, and \texttt{source\_numbers}), classifying every claim into \texttt{GroundingOutcome} $\in \{\text{FullySupported}, \text{PartiallySupported}, \text{Unsupported}, \text{Contradicted}, \text{SourceUnavailable}, \text{SourceVersionChanged}\}$.
+
+\subsection{Context Binding, Paraphrase Clustering & Adaptive Thresholds ($G_2$)}
+In \texttt{sunborn-semantic/src/context\_digest.rs}, \texttt{ContextDigest::compute} binds a 32-byte SHA-256 digest over:
+\begin{equation}
+    \text{CD} = \text{SHA256}\big(\text{model\_id} \parallel H_{\text{sys}}(\text{prompt}) \parallel \text{MerkleRoot}(\text{RAG\_IDs})\big)
+\end{equation}
+where RAG chunk identifiers are lexicographically sorted prior to Merkle hashing. Semantic candidates with differing \texttt{ContextDigest} values are never compared. To organize semantically equivalent queries without cross-cluster drift, \texttt{ParaphraseClusterManager} (\texttt{paraphrase\_cluster.rs}) maintains persistent \texttt{ParaphraseCluster} records keyed by \texttt{centroid}, \texttt{structural\_signature}, and \texttt{version}, supporting cluster merging, splitting, recalibration, and cluster-wide cascading invalidation.
+
+To set \textbf{adaptive similarity thresholds} with distribution-free false-hit bounds~\cite{angelopoulos2024conformal,barber2023conformal}, \texttt{sunborn-semantic/src/conformal.rs} partitions requests into five \texttt{TaskStratum} levels with decreasing miscoverage budgets $\alpha$: \texttt{LowRiskGeneral} ($\alpha=0.05$), \texttt{FinancialAccounting} ($\alpha=0.01$), \texttt{SystemAdministrative} ($\alpha=0.01$), \texttt{HealthcareMedical} ($\alpha=0.005$), and \texttt{SecuritySensitive} ($\alpha=0.001$). Each stratum maintains a SHA-256-checksummed \texttt{CalibrationManifest} recording \texttt{non\_conformity\_quantile}, \texttt{calibrated\_similarity\_threshold}, \texttt{empirical\_coverage}, and \texttt{wilson\_lower\_bound}. \texttt{FiveGateEvaluator::evaluate\_g2\_context} additionally enforces authenticated \texttt{SecurityContext}, model allowlists, and strict equality of \texttt{session\_id} and \texttt{user\_id} scopes.
+
+\subsection{Five-Dimensional Freshness, Roaring Lineage & Authority ($G_3$)}
+\label{sec:freshness}
+Sunborn rejects TTL-only invalidation in favor of a five-dimensional \texttt{TemporalState} $F(q,t) = f(D_t, P_t, A_t, M_t, E_t)$ (\texttt{crates/sunborn-freshness/src/temporal\_model.rs}) tracking independent versions for \emph{document}, \emph{permission}, \emph{config}, \emph{model}, and \emph{epoch}. Every cached entry binds a \texttt{FreshnessVector} with \texttt{max\_staleness\_epoch} and a monotonic \texttt{ConfidenceDecayPolicy}, returning typed \texttt{CausalEvaluationResult} verdicts (\texttt{Fresh}, \texttt{StaleDocument}, \texttt{StalePermission}, \texttt{StaleConfig}, \texttt{StaleModel}, \texttt{ExpiredEpoch}, \texttt{DecayedConfidence}, or fail-closed \texttt{NotFound}).
+
+For transitive invalidation across $n$ knowledge-base sources and $m$ cached entries, \texttt{sunborn-invalidation} stores inverted dependency sets in SIMD-compressed 64-bit Roaring Bitmaps~\cite{chambi2016better}. Crucially, Sunborn enforces a \textbf{Non-Accelerator Authority} architecture: in-memory L1 caches, Dragonfly/Redis, and Qdrant vector indices are purely reconstructible accelerators. Authoritative state and monotonic per-key epoch fences reside in PostgreSQL (\texttt{GREATEST(current\_epoch + 1, proposed) RETURNING}), with transactional outbox delivery to peer replicas. If durable persistence fails, the replica freezes rather than advancing a local fence.
+
+\subsection{Effect-Aware Agentic DAG Reuse ($G_4$)}
+\label{sec:effects}
+In \texttt{crates/sunborn-effects/src/effect\_class.rs}, every tool or DAG node is typed by an algebraic \texttt{EffectClass}:
+\begin{itemize}
+    \item \texttt{Pure} (deterministic, side-effect-free; always reusable);
+    \item \texttt{ReadOnlyStateful \{ version \}} (reusable iff authoritative state version matches);
+    \item \texttt{ExternalMutableRead \{ ttl\_secs \}} (reusable within temporal window);
+    \item \texttt{IdempotentMutation \{ idempotency\_key \}} (requires verified idempotency key and state check);
+    \item \texttt{NonIdempotentMutation} (never replayed);
+    \item \texttt{UnknownAbstain} (default; fails closed).
+\end{itemize}
+Algorithm~\ref{alg:dag} formalizes \texttt{SubgraphPlanner}: any node downstream of a mutating or unclassified node is barred from blind cache replay, while pure upstream or sibling subgraphs remain safely reusable. Requests carrying tools without an explicit effect class, execution plan, or \texttt{tools\_have\_side\_effects} annotation fail closed with \texttt{G4\_EFFECT\_UNCLASSIFIED}.
+
+\begin{algorithm}[t]
+\caption{Transitive DAG Taint & Partial Reuse (\texttt{SubgraphPlanner})}
+\label{alg:dag}
+\begin{algorithmic}[1]
+\REQUIRE \texttt{AgentExecutionDAG} $D = (V, E)$
+\ENSURE Partition $(\text{Reusable}, \text{Recompute}, \text{Prohibited})$
+\FOR{each node $v \in V$ in topological order}
+    \STATE $\text{Anc}(v) \leftarrow \text{GetAncestors}(D, v)$
+    \IF{$v.\text{effect} \in \{\text{NonIdempotentMutation}, \text{UnknownAbstain}\}$}
+        \STATE $\text{Prohibited} \leftarrow \text{Prohibited} \cup \{v\}$
+    \ELSIF{$\exists u \in \text{Anc}(v) : u.\text{effect}.\text{IsMutating}() \lor u \in \text{Prohibited}$}
+        \STATE $\text{Recompute} \leftarrow \text{Recompute} \cup \{v\}$ \COMMENT{Transitive taint propagation}
+    \ELSIF{$v.\text{effect}.\text{IsInherentlyReusable}()$}
+        \STATE $\text{Reusable} \leftarrow \text{Reusable} \cup \{v\}$
+    \ELSE
+        \STATE $\text{Recompute} \leftarrow \text{Recompute} \cup \{v\}$
+    \ENDIF
+\ENDFOR
+\RETURN $(\text{Reusable}, \text{Recompute}, \text{Prohibited})$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Proof-Carrying Semantic Reuse ($G_5$)}
+Every admitted or reused entry in \texttt{crates/sunborn-proof/src/certificate.rs} carries a \texttt{ProofCertificate} containing 14 canonical length-prefixed fields (\texttt{certificate\_id}, \texttt{certificate\_version}, \texttt{tenant\_id}, \texttt{application\_id}, \texttt{model\_fingerprint}, \texttt{prompt\_digest}, \texttt{context\_digest}, \texttt{dependency\_root}, \texttt{policy\_version}, \texttt{freshness\_evidence}, \texttt{execution\_digest}, \texttt{decision\_evidence}, \texttt{issued\_at}, \texttt{expires\_at}) hashed under the domain separator \texttt{SUNBORN\_PCSR\_V1\_MERKLE\_DOMAIN\textbackslash 0} and signed with Ed25519 (\texttt{ed25519-dalek 3.0})~\cite{bernstein2009ed25519}. The standalone \texttt{sunborn-verify} CLI verifies Ed25519 signatures, Merkle roots, authoritative state epochs, revocations, and \texttt{FiveGateEvidence} offline.
+
+\subsection{Adversarial Defense, FinOps GDSF & Safe Self-Learning}
+Three companion crates harden production operation:
+\begin{itemize}
+    \item \textbf{Adversarial Quarantine (\texttt{sunborn-threat}):} \texttt{PoisoningDetector} and \texttt{QuarantinePool} isolate suspected prompt-injection, numeric-inversion, negation-flip, and cross-tenant probes with retained audit reasons.
+    \item \textbf{FinOps Byte-Bounded Eviction (\texttt{sunborn-cache}, \texttt{sunborn-economics}):} \texttt{FinOpsGdsfCache} (\texttt{gdsf.rs}) extends Greedy-Dual-Size-Frequency (GDSF)~\cite{chao1999gdsf} with graph-volatility discounting:
+    \begin{equation}
+        H_{\text{graph}}(p) = L + F(p)\cdot \frac{U_{\text{econ}}(p)}{\text{Size}(p)} \cdot \frac{1}{1 + \beta \cdot V(p)\sqrt{\text{FanOut}(p)}}
+    \end{equation}
+    where $U_{\text{econ}}(p) = \text{cost}_{\mu\text{USD}}(p) + \gamma\cdot \text{latency}_{\text{ms}}(p)$ and $\beta = 15.0$, stored via IEEE-754 \texttt{total\_cmp} bit-keys in a \texttt{BTreeSet} for deterministic $O(\log N)$ eviction.
+    \item \textbf{Self-Learning & Safe Cache Updates (\texttt{sunborn-learning}, \texttt{cache\_lifecycle.rs}):} Candidate threshold/policy updates are evaluated offline by \texttt{ShadowEvaluator} against \texttt{SafetyGate} bounds ($\text{max\_tolerable\_error\_rate} \le 0.005$, $\text{min\_acceptable\_hit\_rate} \ge 0.05$, $\text{min\_evaluation\_samples} \ge 20$) and monitored by \texttt{DriftDetector} via Total Variation Distance ($\text{TVD}(P, Q) = \frac{1}{2}\sum_k |P(k)-Q(k)|$) prior to canary promotion. Per-tenant duplicate \texttt{event\_id} rejection blocks feedback-replay inflation, while \texttt{POST /v1/retrieval/cache} isolates retrieval caching and \texttt{POST /v1/lifecycle/retain} governs versioned cache updates, $V_i$ adaptive eviction, and safe prefetch gating.
+\end{itemize}
+
+\section{Formal Safety Theorems & TLA+ Verification}
+\label{sec:formal}
+We establish four safety theorems backed by six TLC model-checked TLA+ specifications~\cite{lamport2002specifying} (Table~\ref{tab:tlaplus}).
+
+\begin{theorem}[Zero Cross-Tenant & Context Leakage]
+Under \texttt{EligibleReuse}, no cached response generated for $(\mathcal{T}_1, \mathcal{A}_1, \text{CD}_1)$ can be served to $(\mathcal{T}_2, \mathcal{A}_2, \text{CD}_2)$ whenever $(\mathcal{T}_1, \mathcal{A}_1, \text{CD}_1) \neq (\mathcal{T}_2, \mathcal{A}_2, \text{CD}_2)$.
+\end{theorem}
+\begin{proof}[Proof Sketch]
+Gate $G_2$ enforces exact equality of \texttt{TenantId}, \texttt{ApplicationId}, \texttt{session\_id}, \texttt{user\_id}, and 32-byte \texttt{ContextDigest}. Gate $G_5$ binds $\mathcal{T}$ and $\mathcal{A}$ into the length-prefixed Merkle root of \texttt{ProofCertificate}, whose \texttt{TenantIsolation} and \texttt{ProvenanceIntegrity} invariants are verified in \texttt{PCSR\_Safety.tla}.
+\end{proof}
+
+\begin{theorem}[Causal Freshness & Monotonic Fencing]
+No replica serves a cached entry whose pinned dependency version precedes an authoritative invalidation committed in PostgreSQL, even under crash-recovery or persistence failure.
+\end{theorem}
+\begin{proof}[Proof Sketch]
+In \texttt{EpochFencing.tla} (2,245 states, 0 errors), \texttt{PersistedAuthority} guarantees $\forall r: \text{fence}[r] \le \text{persisted}$ and \texttt{FrozenStaysFrozen} halts advancement on durable write failure. Combined with \texttt{OutboxAtLeastOnce.tla} (601 states) and \texttt{TemporalValidity.tla} (\texttt{NoStaleReuse}), $G_3$ rejects any entry whose 5D \texttt{FreshnessVector} lags the authoritative epoch.
+\end{proof}
+
+\begin{theorem}[No Side-Effect Replay in Agent DAGs]
+No non-idempotent mutating tool node or downstream dependent node is ever replayed from cache.
+\end{theorem}
+\begin{proof}[Proof Sketch]
+By Algorithm~\ref{alg:dag} and \texttt{EffectAwareExecution.tla} (\texttt{NoSideEffectReplay}), any node with \texttt{NonIdempotentMutation} or \texttt{UnknownAbstain} is placed in \texttt{Prohibited}, and any node with a mutating or prohibited ancestor is placed in \texttt{Recompute}, causing $G_4$ to fail closed.
+\end{proof}
+
+\begin{theorem}[Finite-Sample Conformal False-Hit Bound]
+Given $n$ i.i.d.\ negative pairs with $k=0$ observed false positives, the exact Clopper-Pearson~\cite{clopper1934use} upper bound on the true false-positive rate at confidence $1-\alpha_{\text{conf}}$ is $u = 1 - \alpha_{\text{conf}}^{1/n}$.
+\end{theorem}
+
+\begin{table}[t]
+\centering
+\caption{TLC Model-Checked TLA+ Specifications}
+\label{tab:tlaplus}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Specification} & \textbf{Verified Invariants} & \textbf{TLC Result} \\
+\midrule
+\texttt{EpochFencing.tla} & \texttt{PersistedAuthority}, \texttt{MonotonicFences}, & 2,245 states \\
+ & \texttt{FrozenStaysFrozen} & (512 distinct, 0 err) \\
+\texttt{OutboxAtLeastOnce.tla} & \texttt{NoAckWithoutPurge}, \texttt{ProcessedStable}, & 601 states \\
+ & \texttt{EventualCompletion} & (134 distinct, 0 err) \\
+\texttt{OutboxLiveness.cfg} & Bounded drain liveness & 21 states (9 dist., 0 err) \\
+\texttt{PCSR\_Safety.tla} & \texttt{TenantIsolation}, \texttt{ProvenanceIntegrity} & Verified in-tree \\
+\texttt{TemporalValidity.tla} & \texttt{NoStaleReuse} & Verified in-tree \\
+\texttt{EffectAwareExecution.tla} & \texttt{NoSideEffectReplay} & Verified in-tree \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Empirical Evaluation}
+\label{sec:eval}
+All results below are directly observed from in-tree Rust test/benchmark executions and recorded JSON artifacts in \texttt{benchmarks/results/} and \texttt{research/results/}.
+
+\subsection{Microbenchmarks & End-to-End Gateway Overhead}
+Measured on Windows 11 (Intel64 Family 6 Model 183, 20 logical cores, \texttt{rustc 1.96.0}, release profile):
+\begin{itemize}
+    \item \textbf{L1 In-Process Cache (\texttt{l1\_throughput\_run.json}):} Across $100{,}000$ exact-match get/insert operations, the L1 tier achieves \textbf{$1{,}638{,}227\text{ req/s}$} in $0.061\text{ s}$ with P50 $0.3\,\mu\text{s}$, P95 $0.4\,\mu\text{s}$, and P99 $1.1\,\mu\text{s}$.
+    \item \textbf{Full In-Process Axum Stack (\texttt{gateway\_performance\_run.json}):} Across $5{,}000$ sequential requests through API-key auth, routing, JCS canonicalization, and exact-cache admission (\texttt{tower::ServiceExt::oneshot}, no TCP/TLS), Sunborn achieves \textbf{$13{,}241.1\text{ req/s}$} ($377.61\text{ ms}$ total) with P50 \textbf{$0.070\text{ ms}$}, P95 $0.099\text{ ms}$, and P99 \textbf{$0.166\text{ ms}$}.
+    \item \textbf{HTTP E2E Binary (\texttt{e2e\_gateway\_bench.json}):} Cold start is $530.07\text{ ms}$ at $13.6\text{ MB}$ RSS. With $15.0\text{ ms}$ simulated upstream delay, exact cache hits ($n=100$) achieve $8.6\text{ ms}$ mean ($12.437\text{ ms}$ P50) with $0$ leaked upstream calls, versus $27.969\text{ ms}$ mean ($30.102\text{ ms}$ P50) on origin misses. Under concurrent hot-reload of BYOK credentials ($195$ requests), $0$ errors occurred.
+\end{itemize}
+
+\subsection{Live & External Five-Gate Ablations}
+Running \texttt{cargo test -p sunborn-gateway --test five\_gate\_benchmark\_test -- --nocapture} exercises an adversarial workload ($N=28$: safe repeats, cross-session probes, stale source epochs, mutating DAGs, negation/numeric inversions, and post-update repeats). False hits drop monotonically from $16$ to $0$ (Table~\ref{tab:ablation_live}, Figure~\ref{fig:ablation}a). Methodologically, $B_0$, $B_1$, and $B_6$ traverse the full live Axum HTTP router (including auth, FinOps accounting, and origin mock latency, reducing total runtime from $387.08\text{ ms}$ in $B_0$ to $266.87\text{ ms}$ in $B_6$—a $31.1\%$ reduction), whereas $B_2$--$B_5$ execute directly against the in-process Rust gate engines ($7.23$--$14.44\text{ ms}$). In the companion leave-one-out mutation ablation ($N=10$), $B_6$ achieves $5$ safe hits and $0$ unsafe mutation leaks; disabling $G_4$ causes $4$ unsafe mutation leaks.
+
+On externally authored prompt text (\texttt{external\_unseen\_eval\_dataset.json}, $N=160$ pairs $\times 4$ probes $=640$, SHA-256 \texttt{02010f...}), \texttt{external\_corpus\_ablation\_test} injects stale-epoch, mutating-plan, and tampered-signature threats alongside natural equivalence probes (Table~\ref{tab:external_ablation}, Figure~\ref{fig:ablation}b). Raw similarity ($B_2$) incurs $545$ total false hits ($65/160$ equivalence errors: $30$ numeric flips, $18$ entity swaps, $14$ negation flips, $3$ temporal/factual traps). $G_1$ eliminates all $65$ equivalence false hits, and $G_3, G_4, G_5$ each eliminate $154$ injected threat false hits, reaching $0/640$ under $B_6$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_five_gate_ablation.png}
+\caption{Monotonic false-hit elimination across progressive gate activation: (a) live gateway ablation ($N=28$) and (b) external-corpus ablation ($N=160 \times 4 = 640$ probes).}
+\label{fig:ablation}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Live Five-Gate Ablation (\texttt{five\_gate\_benchmark\_test}, $N=28$)}
+\label{tab:ablation_live}
+\scriptsize
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{Hits} & \textbf{FalseHits} & \textbf{Misses} & \textbf{Served} & \textbf{Time (ms)} \\
+\midrule
+$B_0$ Origin-Only & 0 & 0 & 28 & 0.0\% & 387.08 \\
+$B_1$ Exact-Only & 8 & 0 & 20 & 28.6\% & 361.87 \\
+$B_2$ Unfiltered Semantic & 11 & 16 & 1 & 96.4\% & 7.23 \\
+$B_3$ $G_1{+}G_2$ & 11 & 8 & 9 & 67.9\% & 14.44 \\
+$B_4$ $G_1{+}G_2{+}G_3$ & 11 & 4 & 13 & 53.6\% & 14.34 \\
+$B_5$ $G_1{+}G_2{+}G_3{+}G_4$ (no $G_5$) & 10 & 1 & 17 & 39.3\% & 14.22 \\
+$B_6$ Full Contract ($G_1\land\dots\land G_5$) & \textbf{11} & \textbf{0} & 17 & 39.3\% & 266.87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{External-Corpus Five-Gate Ablation ($N=160 \times 4 = 640$ Probes)}
+\label{tab:external_ablation}
+\scriptsize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Level} & \textbf{Equiv.\ FP} & \textbf{Total FalseHits} & \textbf{Misses} & \textbf{SafeHits} \\
+\midrule
+$B_2$ (raw similarity) & 65 / 160 & 545 & 95 & 0 \\
+$B_3$ ($G_1$ only) & 0 / 160 & 462 & 178 & 0 \\
+$B_4$ ($G_1{+}G_3$) & 0 / 160 & 308 & 332 & 0 \\
+$B_5$ ($G_1{+}G_3{+}G_4$) & 0 / 160 & 154 & 486 & 0 \\
+$B_6$ ($G_1{+}G_3{+}G_4{+}G_5$) & \textbf{0 / 160} & \textbf{0} & 640 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Guardrail Precision, Blind Out-of-Sample & Abstention Analysis}
+\begin{itemize}
+    \item \textbf{Guardrail Benchmark ($N=320$, 8 strata $\times 40$):} On $120$ equivalent pairs and $200$ hard negatives, \texttt{sunborn-semantic} achieves $97$ TP, $0$ FP, $200$ TN, $23$ FN ($100.0\%$ precision, $80.83\%$ recall, Wilson $95\%$ FPR CI $[0.0\%, 1.88\%]$). By Theorem~4, the exact Clopper-Pearson $99.9\%$ upper bound on FPR is $3.3949\%$, which we explicitly report does \emph{not} statistically certify $\alpha=0.001$ at $N=200$ negatives alone.
+    \item \textbf{Blind Out-of-Sample ($N=2{,}400$, \texttt{blind\_2400\_eval\_run.json}):} Across $400$ positives and $2{,}000$ negatives, Sunborn achieves $300$ TP, $0$ FP, $2{,}000$ TN, $100$ FN ($100.0\%$ precision, $75.0\%$ recall, $0.0\%$ observed FPR, Clopper-Pearson $99.9\%$ upper bound $0.3448\%$).
+    \item \textbf{External Unseen Abstention (\texttt{external\_generalization\_run.json}):} Evaluating frozen \texttt{StructuralFingerprint} rules on $160$ unseen external pairs under default deterministic LSH and local HTTP trigram embedders yields $47.5\%$ abstention ($0/80$ recall, $4$ FP vs.\ $62$ raw FP) for LSH and $91.875\%$ abstention ($5.0\%$ recall, $6$ FP vs.\ $92$ raw FP) for trigram. We emphasize that this demonstrates \emph{fail-closed abstention} rather than paraphrase generalization when using non-neural default embedders.
+\end{itemize}
+
+\subsection{Dependency Graph Storage & Competitive Economic Savings}
+On a $5{,}000$-source, $100{,}000$-cache-record graph ($352{,}578$ edges, avg.\ degree $3.53$, \texttt{graph\_benchmark\_results.json}), Roaring Bitmaps require \textbf{$0.24\text{ MB}$} ($0.70\text{ B/edge}$, $0.13\,\mu\text{s}$ single-source lookup), representing a $23.7\times$ memory reduction over adjacency lists ($5.69\text{ MB}$, $16.91\text{ B/edge}$), $11.4\times$ over CSR ($2.73\text{ MB}$), and $1{,}981\times$ over Neo4j Cypher ($475.58\text{ MB}$, $4{,}200\,\mu\text{s}$ lookup) (Figure~\ref{fig:storage}a).
+
+In \texttt{competitive\_benchmark\_run.json} ($N=25$, blended query cost $\$0.007225$ at $850$ avg.\ tokens), a naive cosine cache ($B_1$) achieves $92.0\%$ hit rate but suffers \textbf{$52.0\%$ false hits} ($13/25$) and \textbf{$83.33\%$ stale reads after mutation} ($5/6$). Sunborn ($B_2$) achieves \textbf{$0.0\%$ false hits}, \textbf{$0.0\%$ stale reads}, $100.0\%$ precision ($80.0\%$ recall), and \textbf{$31.97\%$ net dollar savings} after infrastructure overhead (Figure~\ref{fig:storage}b).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_graph_storage_and_baseline.png}
+\caption{(a) Dependency graph memory footprint (log scale) and single-source lookup latency across 352,578 edges; (b) False-hit rate, stale-read rate, and precision vs.\ naive cosine caching ($N=25$).}
+\label{fig:storage}
+\end{figure*}
+
+\subsection{Security Enforcement, Concurrency Soak & Fault Tolerance}
+Across the gateway's HTTP surface (\texttt{route\_contract\_parity\_test}), all $77$ unique paths ($79$ method-path operations) enforce strict authentication: anonymous callers are rejected on every non-public route and non-admin keys are rejected on every admin route. In \texttt{sunborn-threat} ($3/3$ passing), \texttt{PoisoningDetector} and \texttt{QuarantinePool} isolate adversarial probes while admitting benign paraphrases. In \texttt{sunborn-verify} ($3/3$ passing), offline verification detects any certificate, Merkle-root, or epoch tampering. Under sustained concurrency (\texttt{concurrent\_multiworker\_soak\_test}: $10{,}000$ requests across $16$ concurrent workers), Sunborn completes with $0$ failures. Five enterprise kill switches (key revocation, tenant suspension, model allowlist, spend ceiling, and zero-quota) enforce immediate cutoff under load (\texttt{kill\_switch\_test}). Under induced embedding-provider outages (\texttt{degradation\_observability\_test}, $3/3$ passing), requests fail over cleanly to origin with HTTP~200 while incrementing \texttt{sunborn\_semantic\_eval\_failures\_total} and preserving exact-cache hits. Exhausted invalidation retries surface via \texttt{sunborn\_invalidation\_dlq} and drain back to zero via authenticated \texttt{POST /v1/lifecycle/outbox/replay} (\texttt{outbox\_dlq\_test}, $3/3$ passing), while per-tenant \texttt{event\_id} deduplication blocks feedback-replay inflation (Table~\ref{tab:security}).
+
+\begin{table}[t]
+\centering
+\caption{Security, Concurrency, and Fault-Tolerance Verification}
+\label{tab:security}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Verification Suite} & \textbf{Scope \& Scale} & \textbf{Observed Result} \\
+\midrule
+\texttt{route\_contract\_parity\_test} & 77 paths / 79 operations & 100\% auth isolation \\
+\texttt{sunborn-threat} \& \texttt{verify} & Poisoning, Ed25519, epoch & 3/3 \& 3/3 pass \\
+\texttt{concurrent\_multiworker\_soak} & 10,000 reqs, 16 workers & 0 failures (81.08 s) \\
+\texttt{kill\_switch\_test} & 5 enterprise controls & 5/5 enforced \\
+\texttt{degradation} \& \texttt{outbox\_dlq} & Provider outage \& DLQ & 3/3 \& 3/3 pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Threats to Validity & Limitations}
+To maintain rigorous scientific integrity, we note four boundaries:
+\begin{enumerate}
+    \item \textbf{Abstention vs.\ Paraphrase Recall:} Default deterministic LSH/trigram embedders achieve near-zero recall on external unseen paraphrases; high paraphrase recall requires calibrated neural embeddings while $G_1$--$G_5$ preserve safety.
+    \item \textbf{Synthetic Workloads:} \texttt{SemanticCacheBench-X} ($2{,}000$ cases, SHA-256 \texttt{8ec875...}) and \texttt{graph\_benchmark\_results.json} (where LFU outperformed FinOps on a synthetic Zipf workload, $\$862.06$ vs.\ $\$802.87$) are synthetic stress harnesses, not production traffic traces.
+    \item \textbf{Statistical Sample Bounds:} Certifying $\alpha=0.001$ at $99.9\%$ confidence via Clopper-Pearson requires $N \ge 6{,}905$ zero-FP negatives; our $N=200$ and $N=2{,}000$ sets yield upper bounds of $3.3949\%$ and $0.3448\%$, respectively.
+    \item \textbf{Deployment Posture:} All in-tree Rust, Python, frontend, and TLA+ checks pass; external staging load/billing cycles and publicly trusted Windows Authenticode signing remain deployment-time gates.
+\end{enumerate}
+
+\section{Related Work}
+Table~\ref{tab:related} contrasts Sunborn against existing caching paradigms. GPTCache~\cite{bang2023gptcache} and MeanCache~\cite{gill2024meancache} pioneered embedding-based LLM response caching and user-centric privacy, respectively, while recent 2025--2026 systems such as CacheBlend~\cite{yao2025cacheblend} and Mooncake~\cite{qin2025mooncake} optimize GPU-level KV-cache fusion and disaggregated serving. At the semantic control plane, vCache~\cite{vcache2025verified}, ARC~\cite{arc2025agentrag}, and recent 2026 evaluations~\cite{operationalgap2026emnlp,dontbreakcache2026,lacache2026robust} address online error budgeting, agentic RAG corpora, operational retention metrics, and cache-poisoning robustness. However, prior systems lack deterministic structural inversion guardrails ($G_1$), transitive agent DAG effect typing ($G_4$), and Ed25519 proof-carrying verification ($G_5$). Angelopoulos et al.~\cite{angelopoulos2024conformal} and Barber et al.~\cite{barber2023conformal} establish distribution-free risk bounds; Sunborn operationalizes task-stratified conformal thresholds inside a multi-gate systems pipeline. Inspired by Necula's proof-carrying code~\cite{necula1997proof}, Sunborn binds execution evidence into Ed25519 \texttt{ProofCertificate}s checked independently by \texttt{sunborn-verify}.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of Sunborn Against Existing Caching Systems}
+\label{tab:related}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Capability} & \textbf{Exact} & \textbf{GPTCache} & \textbf{MeanCache} & \textbf{Agent Memo} & \textbf{Sunborn} \\
+\midrule
+Struct.\ Guardrails ($G_1$) & N/A & $\times$ & $\times$ & $\times$ & \checkmark \\
+Context Merkle ($G_2$) & $\times$ & $\times$ & Partial & $\times$ & \checkmark \\
+Roaring Causal Inv.\ ($G_3$) & $\times$ & $\times$ & $\times$ & $\times$ & \checkmark \\
+Effect-Aware DAG ($G_4$) & $\times$ & $\times$ & $\times$ & Partial & \checkmark \\
+Ed25519 PCSR Proof ($G_5$) & $\times$ & $\times$ & $\times$ & $\times$ & \checkmark \\
+TLA+ Model-Checked & $\times$ & $\times$ & $\times$ & $\times$ & \checkmark \\
+Microsecond L1 Tier & \checkmark & $\times$ & $\times$ & $\times$ & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+Sunborn demonstrates that semantic caching for frontier LLMs and agentic DAGs need not trade correctness for speed. By enforcing $\text{EligibleReuse} = G_1 \land G_2 \land G_3 \land G_4 \land G_5$ in Rust, compressing causal lineage into $0.70\text{ B/edge}$ Roaring Bitmaps, model-checking distributed fencing in TLA+, and attaching Ed25519 reuse proofs, Sunborn eliminates semantic false hits, stale reads, and unsafe side-effect replays at microsecond L1 latency.
+
+\textbf{Artifact Availability:} The complete Rust workspace (14 crates, \texttt{sunborn-rebuild}, and \texttt{sunborn-verify}), TLA+ models, and evaluation harnesses are open-source under the Apache-2.0 license at \url{https://github.com/Monkey0-9/Sunborn}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
