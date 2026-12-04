@@ -242,6 +242,10 @@ impl<V: Clone> FinOpsGdsfCache<V> {
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         self.entries.keys()
     }
+
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.entries.values().map(|obj| &obj.value)
+    }
 }
 
 #[cfg(test)]

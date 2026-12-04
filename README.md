@@ -114,10 +114,31 @@ bash scripts/install-sunborn.sh
 Double-click the **Sunborn AI Gateway** desktop shortcut, or run:
 
 ```powershell
+# Windows
 powershell -File scripts/sunborn-desktop.ps1
 ```
 
-The gateway binds strictly to loopback (`127.0.0.1:8080`) to prevent unauthorized network access and launches the local control cockpit in your default browser.
+```bash
+# Linux / macOS
+bash scripts/sunborn-desktop.sh
+# Or directly via the binary:
+sunborn-gateway desktop
+```
+
+The gateway binds strictly to loopback (`127.0.0.1:8080`), enforces loopback `Host`/`Origin`/`Sec-Fetch-Site` checks on `/v1/local/*` mutations, hot-reloads BYOK keys saved in `vault.enc` into the upstream router, persists local settings and cache/vector snapshots across restarts, and opens `/cockpit` in your default browser.
+
+To build self-contained release packages and run clean-toolchain acceptance:
+
+```powershell
+# Windows release ZIP + clean-toolchain acceptance harness
+powershell -ExecutionPolicy Bypass -File scripts/package-distribution.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File scripts/verify-clean-vm-acceptance.ps1 -DistDir target\dist -Version 1.0.0 -StripToolchainPath
+```
+
+```bash
+# Linux / macOS release tarball
+bash scripts/package-unix.sh 1.0.0
+```
 
 ### 2.2 Standalone developer in-memory mode (zero cloud cost)
 
@@ -143,6 +164,18 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 ```
 
 Repeat the request: the second query is served from the L1 exact cache in under a microsecond (`decision.cache_path = "exact"`), verified with an HMAC-SHA256 reuse certificate.
+
+### 2.3 Verified Local Release Binary Benchmarks
+
+Measured locally on the compiled `target/release/sunborn-gateway.exe` binary via [`scripts/bench_e2e_gateway.py`](scripts/bench_e2e_gateway.py) against a deterministic loopback upstream (`15 ms` simulated origin delay, artifact in [`benchmarks/results/e2e_gateway_bench.json`](benchmarks/results/e2e_gateway_bench.json)):
+
+| Metric | Measured Result |
+|---|---|
+| **Cold start to `/health` 200 OK** | `530.07 ms` |
+| **Process RSS footprint** | `13.6 MB` |
+| **Upstream pass-through (20 misses)** | `p50 30.10 ms` · `p95 41.57 ms` · `p99 44.39 ms` |
+| **Exact-cache hit (100 repeats, cold TCP per req)** | `mean 8.60 ms` · `p50 12.44 ms` · `0` upstream calls leaked |
+| **Live BYOK vault hot-reload under load** | `195` concurrent requests, `0` errors · reload `p50 5.82 ms` |
 
 ### 2.2 Bring Your Own Key (BYOK) for commercial frontier models
 

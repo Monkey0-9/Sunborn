@@ -440,8 +440,23 @@ async fn auth_inner(
         || path == "/v1/auth/login"
         || path == "/v1/ceremony/public-keys"
         || path == "/.well-known/agent.json"
-        || (!is_prod && (path == "/" || path == "/cockpit" || path.starts_with("/v1/local/")))
     {
+        return next.run(req).await;
+    }
+
+    if !is_prod && (path == "/" || path == "/cockpit" || path.starts_with("/v1/local/")) {
+        if let Err(err_msg) = validate_local_loopback_request(&headers, req.method()) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "error": {
+                        "code": "LOCAL_ORIGIN_FORBIDDEN",
+                        "message": err_msg
+                    }
+                })),
+            )
+                .into_response();
+        }
         return next.run(req).await;
     }
 
@@ -507,6 +522,84 @@ async fn auth_inner(
         )
             .into_response(),
     }
+}
+
+/// Extracts the hostname from an authority (`host` or `host:port`, including IPv6 `[::1]:8080`)
+/// and returns true only for strict loopback authorities.
+fn is_loopback_authority(authority: &str) -> bool {
+    let trimmed = authority.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let host = if trimmed.starts_with('[') {
+        match trimmed.find(']') {
+            Some(end) => &trimmed[..=end],
+            None => return false,
+        }
+    } else if let Some((h, _port)) = trimmed.rsplit_once(':') {
+        h
+    } else {
+        trimmed
+    };
+    host.eq_ignore_ascii_case("127.0.0.1")
+        || host.eq_ignore_ascii_case("localhost")
+        || host.eq_ignore_ascii_case("[::1]")
+}
+
+/// Defends `/cockpit` and `/v1/local/*` against DNS rebinding (`Host`) and
+/// cross-site browser mutations (`Origin` / `Sec-Fetch-Site`).
+fn validate_local_loopback_request(
+    headers: &HeaderMap,
+    method: &axum::http::Method,
+) -> Result<(), &'static str> {
+    if let Some(host_val) = headers.get(axum::http::header::HOST) {
+        let host_str = host_val
+            .to_str()
+            .map_err(|_| "Invalid Host header on local endpoint")?;
+        if !is_loopback_authority(host_str) {
+            return Err("Non-loopback Host header rejected on local endpoint");
+        }
+    }
+    if let Some(fwd_host) = headers.get("x-forwarded-host") {
+        let fwd_str = fwd_host
+            .to_str()
+            .map_err(|_| "Invalid X-Forwarded-Host header on local endpoint")?;
+        if !is_loopback_authority(fwd_str) {
+            return Err("Non-loopback X-Forwarded-Host header rejected on local endpoint");
+        }
+    }
+
+    let is_mutation = !matches!(
+        *method,
+        axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+    );
+    if is_mutation {
+        if let Some(fetch_site) = headers.get("sec-fetch-site") {
+            let site = fetch_site
+                .to_str()
+                .map_err(|_| "Invalid Sec-Fetch-Site header")?
+                .trim();
+            if site.eq_ignore_ascii_case("cross-site") {
+                return Err("Cross-site mutation to local endpoint is forbidden");
+            }
+        }
+        if let Some(origin_val) = headers.get(axum::http::header::ORIGIN) {
+            let origin = origin_val
+                .to_str()
+                .map_err(|_| "Invalid Origin header on local endpoint")?
+                .trim();
+            let authority = origin
+                .strip_prefix("http://")
+                .or_else(|| origin.strip_prefix("https://"))
+                .and_then(|rest| rest.split('/').next())
+                .unwrap_or("");
+            if !is_loopback_authority(authority) {
+                return Err("Non-loopback Origin header rejected on local mutation");
+            }
+        }
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

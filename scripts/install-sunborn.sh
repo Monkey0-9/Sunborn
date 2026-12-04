@@ -30,6 +30,10 @@ fi
 echo "[+] Deploying binary to ${INSTALL_DIR}/sunborn-gateway..."
 cp "${SOURCE_BIN}" "${INSTALL_DIR}/sunborn-gateway"
 chmod +x "${INSTALL_DIR}/sunborn-gateway"
+if [[ -f "${SCRIPT_DIR}/sunborn-desktop.sh" ]]; then
+    cp "${SCRIPT_DIR}/sunborn-desktop.sh" "${INSTALL_DIR}/sunborn-desktop"
+    chmod +x "${INSTALL_DIR}/sunborn-desktop"
+fi
 
 # Create Desktop entry for Linux desktops
 DESKTOP_ENTRY_DIR="${HOME}/.local/share/applications"
@@ -38,7 +42,7 @@ if [[ -d "${DESKTOP_ENTRY_DIR}" ]]; then
 [Desktop Entry]
 Name=Sunborn AI Gateway
 Comment=High-Performance Semantic AI Gateway
-Exec=${INSTALL_DIR}/sunborn-gateway
+Exec=${INSTALL_DIR}/sunborn-gateway desktop
 Icon=utilities-system-monitor
 Terminal=false
 Type=Application
@@ -89,5 +93,6 @@ echo "=========================================================="
 echo "   Binary:   ${INSTALL_DIR}/sunborn-gateway"
 echo "   Data:     ${DATA_DIR}"
 echo "   Verify:   ${INSTALL_DIR}/sunborn-gateway doctor"
+echo "   Start UI: ${INSTALL_DIR}/sunborn-gateway desktop"
 echo "   Start with: SUNBORN_SERVER__HOST=127.0.0.1 ${INSTALL_DIR}/sunborn-gateway"
 echo "=========================================================="

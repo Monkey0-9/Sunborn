@@ -13,7 +13,8 @@ param(
     [switch]$SkipBuild = $false,
     # Offline/air-gapped signing: RFC 3161 timestamping requires network access and
     # blocks indefinitely when the timestamp authority is unreachable.
-    [switch]$NoTimestamp = $false
+    [switch]$NoTimestamp = $false,
+    [switch]$RequireValidSignature = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +68,9 @@ if (Test-Path (Join-Path $ProjectRoot "sbom.cyclonedx.json")) {
 }
 
 # Optional code-signing for production release distribution
+$BinarySigned = $false
+$SignerSubject = $null
+$SignerThumbprint = $null
 if ($env:SIGNING_CERT_PFX -and (Test-Path $env:SIGNING_CERT_PFX)) {
     Write-Host "Signing executable with release certificate..." -ForegroundColor Cyan
     # Load the PFX directly with its password. `Get-PfxCertificate` prompts
@@ -92,7 +96,17 @@ if ($env:SIGNING_CERT_PFX -and (Test-Path $env:SIGNING_CERT_PFX)) {
         Write-Error "Code signing failed: $($sig.StatusMessage)"
         exit 1
     }
+    if ($RequireValidSignature -and $sig.Status -ne "Valid") {
+        Write-Error "Authenticode signature is not trusted/valid (status: $($sig.Status), message: $($sig.StatusMessage))"
+        exit 1
+    }
+    $BinarySigned = ($sig.Status -eq "Valid")
+    $SignerSubject = $sig.SignerCertificate.Subject
+    $SignerThumbprint = $sig.SignerCertificate.Thumbprint
     Write-Host "[+] Authenticode signature applied (status: $($sig.Status)); timestamp: $(if ($NoTimestamp) { 'omitted' } else { 'requested' })" -ForegroundColor Green
+} elseif ($RequireValidSignature) {
+    Write-Error "RequireValidSignature was set, but SIGNING_CERT_PFX was not provided or does not exist."
+    exit 1
 }
 
 # Generate build provenance metadata
@@ -112,7 +126,9 @@ $BuilderName = if ($env:GITHUB_ACTIONS -eq "true") { "GitHub Actions" } else { "
 # inputs (commit, binary digest) next to the artifact.
 $BuildMetadata = [ordered]@{
     manifest_type = "sunborn-build-metadata-v1"
-    signed = $false
+    signed = $BinarySigned
+    signer_subject = $SignerSubject
+    signer_thumbprint = $SignerThumbprint
     product = "Sunborn Desktop BYOK Gateway"
     version = $Version
     target = "windows-x64"

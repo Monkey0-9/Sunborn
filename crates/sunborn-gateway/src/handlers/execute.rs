@@ -555,7 +555,7 @@ pub async fn execute_request_inner(
 
     // 4. Exact Cache Lookup (C0 / C1)
     if g4_eval.passed
-        && state.config.cache.exact_cache_enabled
+        && state.is_exact_cache_enabled()
         && !state.lifecycle_manager.is_quarantined(&identity.key)
         && !state.quarantine_pool.is_quarantined(&identity.key)
     {
@@ -801,6 +801,7 @@ pub async fn execute_request_inner(
                                             ))
                                             .await;
                                         }
+                                        state.record_exact_hit();
                                         return Ok(ResponseEnvelope {
                                             request_id: req.request_id,
                                             tenant_id: req.tenant_id,
@@ -867,7 +868,7 @@ pub async fn execute_request_inner(
     )> = None;
 
     if g4_eval.passed
-        && state.config.cache.semantic_cache_enabled
+        && state.is_semantic_cache_enabled()
         && state.circuit_breaker.status().await != sunborn_cache::CircuitStatus::Open
     {
         'semantic_eval: {
@@ -1195,6 +1196,7 @@ pub async fn execute_request_inner(
                                 confidence = decision.confidence,
                                 "Semantic cache HIT (C2)"
                             );
+                            state.record_semantic_hit();
 
                             if let Some(trigger) =
                                 state.learning_controller.record_canary_observation(
@@ -1933,6 +1935,7 @@ pub async fn execute_request_inner(
     };
     REQUEST_DURATION_MS_SUM.fetch_add(duration_ms, Ordering::Relaxed);
     observe_request_latency(duration_ms);
+    state.record_origin_request();
     Ok(resp)
 }
 

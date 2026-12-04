@@ -41,6 +41,7 @@ fn print_usage() {
          USAGE:\n\
          \x20 sunborn-gateway                  Start the gateway (default)\n\
          \x20 sunborn-gateway serve            Start the gateway explicitly\n\
+         \x20 sunborn-gateway desktop          Start local BYOK desktop mode and open /cockpit\n\
          \x20 sunborn-gateway config-check     Validate configuration, print the effective (redacted) view\n\
          \x20 sunborn-gateway doctor           Run local pre-flight checks before starting\n\
          \x20 sunborn-gateway healthcheck      Probe a running gateway's /health endpoint\n\
@@ -297,6 +298,13 @@ async fn serve() -> anyhow::Result<()> {
     );
 
     let state = AppState::new(config);
+    if !sunborn_core::is_production_mode() {
+        sunborn_gateway::handlers::apply_local_settings_from_disk(&state);
+        let vault = sunborn_identity::LocalCredentialVault::new_default();
+        state.reload_local_vault_providers(&vault);
+        let cache_dir = sunborn_gateway::handlers::local_cache_dir();
+        state.restore_local_cache_snapshots_from(&cache_dir).await;
+    }
     state.verify_production_readiness().await?;
     let app = create_router(state.clone());
 
@@ -351,9 +359,166 @@ async fn serve() -> anyhow::Result<()> {
 
     server.await?;
     state.graceful_drain().await?;
+    if !sunborn_core::is_production_mode() {
+        let cache_dir = sunborn_gateway::handlers::local_cache_dir();
+        if let Err(err) = state.persist_local_cache_snapshots_to(&cache_dir).await {
+            tracing::warn!(error = %err, "Failed to persist local cache snapshots on shutdown");
+        }
+    }
     let _ = done_tx.send(());
     tracing::info!("Sunborn Gateway shutdown complete: all in-flight connections and background work drained cleanly.");
 
+    Ok(())
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/c", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+async fn is_gateway_healthy_at(addr: SocketAddr) -> bool {
+    tokio::time::timeout(std::time::Duration::from_millis(600), async {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.ok()?;
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .ok()?;
+        let mut buf = [0u8; 256];
+        let n = stream.read(&mut buf).await.ok()?;
+        let response = String::from_utf8_lossy(&buf[..n]);
+        if response.contains("200 OK") {
+            Some(())
+        } else {
+            None
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+    .is_some()
+}
+
+async fn run_desktop() -> anyhow::Result<()> {
+    let mut no_browser = false;
+    let mut port_override: Option<u16> = None;
+    let mut args = std::env::args().skip(2);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--no-browser" => no_browser = true,
+            "--port" | "-p" => {
+                if let Some(val) = args.next() {
+                    port_override = val.parse::<u16>().ok();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    init_tracing();
+    sunborn_gateway::handlers::init_metrics();
+
+    let mut config = match AppConfig::try_load_from_env() {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("FATAL: Sunborn Gateway configuration load failed: {err}");
+            std::process::exit(EXIT_CONFIG);
+        }
+    };
+    config.server.host = "127.0.0.1".to_string();
+    if let Some(p) = port_override {
+        config.server.port = p;
+    }
+    if let Err(err) = config.validate() {
+        eprintln!("FATAL: {err}");
+        std::process::exit(EXIT_CONFIG);
+    }
+
+    let addr = resolved_addr(&config);
+    let cockpit_url = format!("http://{addr}/cockpit");
+    let api_base_url = format!("http://{addr}/v1");
+
+    if is_gateway_healthy_at(addr).await {
+        println!("Sunborn Desktop Gateway is already running at http://{addr}");
+        println!("  Local Cockpit:   {cockpit_url}");
+        println!("  OpenAI Base URL: {api_base_url}");
+        if !no_browser {
+            open_browser(&cockpit_url);
+        }
+        return Ok(());
+    }
+
+    let state = AppState::new(config);
+    // Register the loopback local-user key for the built-in /cockpit probe in desktop mode.
+    state.api_key_registry.register_key(
+        "local-user",
+        sunborn_core::TenantId::new("local-user"),
+        sunborn_core::ApplicationId::new("local-desktop"),
+        vec!["*".to_string()],
+        false,
+    );
+    sunborn_gateway::handlers::apply_local_settings_from_disk(&state);
+    let vault = sunborn_identity::LocalCredentialVault::new_default();
+    state.reload_local_vault_providers(&vault);
+    let cache_dir = sunborn_gateway::handlers::local_cache_dir();
+    state.restore_local_cache_snapshots_from(&cache_dir).await;
+
+    // Periodic background snapshot persistence every 60s in desktop mode
+    let snapshot_state = state.clone();
+    let snapshot_dir = cache_dir.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(60));
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            if let Err(err) = snapshot_state
+                .persist_local_cache_snapshots_to(&snapshot_dir)
+                .await
+            {
+                tracing::warn!(error = %err, "Periodic local cache snapshot failed");
+            }
+        }
+    });
+
+    let app = create_router(state.clone());
+
+    let listener = TcpListener::bind(addr).await?;
+    println!("==========================================================");
+    println!("  SUNBORN LOCAL DESKTOP GATEWAY (BYOK)");
+    println!("  Local Cockpit:   {cockpit_url}");
+    println!("  OpenAI Base URL: {api_base_url}");
+    println!("  Press Ctrl+C to stop.");
+    println!("==========================================================");
+
+    if !no_browser {
+        open_browser(&cockpit_url);
+    }
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(());
+    });
+
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        let _ = shutdown_rx.await;
+    })
+    .await?;
+
+    state.graceful_drain().await?;
+    if let Err(err) = state.persist_local_cache_snapshots_to(&cache_dir).await {
+        tracing::warn!(error = %err, "Failed to persist local cache snapshots on desktop shutdown");
+    }
     Ok(())
 }
 
@@ -363,6 +528,7 @@ async fn main() -> anyhow::Result<()> {
 
     match command.as_deref() {
         None | Some("serve") | Some("start") => serve().await,
+        Some("desktop") => run_desktop().await,
         Some("version") | Some("--version") | Some("-V") => {
             print_version();
             Ok(())

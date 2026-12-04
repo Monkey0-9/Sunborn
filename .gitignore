@@ -59,6 +59,12 @@ htmlcov/
 # Secrets / infra state
 *.pem
 *.key
+*.pfx
+*.p12
+vault.enc
+.sunborn_vault.enc
+local_settings.json
+*.snapshot.json
 kubeconfig
 *.tfstate
 

@@ -53,7 +53,7 @@
     <header>
       <div class="logo-group">
         <h1>SUNBORN</h1>
-        <span class="badge green" id="statusBadge">ONLINE (127.0.0.1:8080)</span>
+        <span class="badge green" id="statusBadge">ONLINE</span>
         <span class="badge" id="modeBadge">LOCAL BYOK</span>
       </div>
       <div>
@@ -71,7 +71,12 @@
           <li class="tier-item"><span>Learning Store</span><span class="tier-val" id="storageLearning">durable-wal</span></li>
           <li class="tier-item"><span>Exact L1/L2 Cache</span><span class="tier-val" id="storageCache">memory_l1</span></li>
           <li class="tier-item"><span>Vector Store</span><span class="tier-val" id="storageVector">memory_l1</span></li>
-          <li class="tier-item"><span>Encrypted Vault</span><span class="tier-val">LOCALAPPDATA/Sunborn/vault.enc</span></li>
+          <li class="tier-item"><span>Encrypted Vault</span><span class="tier-val" id="vaultPath">resolving...</span></li>
+          <li class="tier-item"><span>Origin Mode</span><span class="tier-val" id="diagOriginMode">-</span></li>
+          <li class="tier-item"><span>Cache Hit Rate</span><span class="tier-val" id="diagHitRate">-</span></li>
+          <li class="tier-item"><span>Exact Cache Entries</span><span class="tier-val" id="diagCacheEntries">-</span></li>
+          <li class="tier-item"><span>Last Vault Reload</span><span class="tier-val" id="diagVaultReload">-</span></li>
+          <li class="tier-item"><span>Last Snapshot Persist</span><span class="tier-val" id="diagSnapshotPersist">-</span></li>
         </ul>
       </div>
 
@@ -85,6 +90,11 @@
           <select id="exactCacheEnabled">
             <option value="true">Enabled (0.3µs P50)</option>
             <option value="false">Bypass Exact Cache</option>
+          </select>
+          <label>Semantic Cache State</label>
+          <select id="semanticCacheEnabled">
+            <option value="true">Enabled (5-Gate Guarded)</option>
+            <option value="false">Bypass Semantic Cache</option>
           </select>
           <button type="submit">Update Gateway Settings</button>
           <span id="settingsMsg" style="margin-left: 10px; font-size: 12px; color: var(--green);"></span>
@@ -163,33 +173,81 @@
 
   <script>
     async function fetchStatus() {
+      const statusBadge = document.getElementById('statusBadge');
       try {
         const res = await fetch('/v1/local/status');
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
         const data = await res.json();
-        document.getElementById('modeBadge').textContent = data.mode.toUpperCase();
+        statusBadge.textContent = 'ONLINE (' + window.location.host + ')';
+        statusBadge.className = 'badge green';
+        document.getElementById('modeBadge').textContent = (data.mode || 'local_byok').toUpperCase();
         document.getElementById('storageExec').textContent = data.storage_tier.execution;
         document.getElementById('storageLearning').textContent = data.storage_tier.learning;
         document.getElementById('storageCache').textContent = data.storage_tier.exact_cache;
         document.getElementById('storageVector').textContent = data.storage_tier.vector_store;
+        if (data.vault_path) {
+          document.getElementById('vaultPath').textContent = data.vault_path;
+        }
+        if (data.diagnostics) {
+          const d = data.diagnostics;
+          document.getElementById('diagOriginMode').textContent = d.origin_mode || '-';
+          const pct = typeof d.cache_hit_rate === 'number' ? (d.cache_hit_rate * 100).toFixed(1) + '%' : '-';
+          document.getElementById('diagHitRate').textContent = pct + ' (' + (d.exact_hits || 0) + 'E/' + (d.semantic_hits || 0) + 'S/' + (d.origin_requests || 0) + 'M)';
+          document.getElementById('diagCacheEntries').textContent = (d.exact_cache_entries ?? 0) + ' (' + (d.exact_cache_bytes ?? 0) + ' B)';
+          document.getElementById('diagVaultReload').textContent = d.last_vault_reload_utc || 'never';
+          document.getElementById('diagSnapshotPersist').textContent = d.last_snapshot_persist_utc || 'never';
+        }
+        if (data.settings) {
+          if (typeof data.settings.default_spend_ceiling_usd === 'number') {
+            document.getElementById('spendCeiling').value = data.settings.default_spend_ceiling_usd.toFixed(2);
+          }
+          document.getElementById('exactCacheEnabled').value = String(Boolean(data.settings.exact_cache_enabled));
+          document.getElementById('semanticCacheEnabled').value = String(Boolean(data.settings.semantic_cache_enabled));
+        }
 
         const tbody = document.getElementById('providersBody');
-        tbody.innerHTML = '';
+        tbody.textContent = '';
         if (data.configured_providers && data.configured_providers.length > 0) {
           data.configured_providers.forEach(p => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `
-              <td><strong>${p.toUpperCase()}</strong></td>
-              <td class="key-preview">Vault Encrypted (AES-256-GCM)</td>
-              <td><button class="danger" onclick="deleteProvider('${p}')">Remove</button></td>
-            `;
+
+            const nameTd = document.createElement('td');
+            const strong = document.createElement('strong');
+            strong.textContent = String(p).toUpperCase();
+            nameTd.appendChild(strong);
+
+            const previewTd = document.createElement('td');
+            previewTd.className = 'key-preview';
+            previewTd.textContent = 'Vault Encrypted (AES-256-GCM)';
+
+            const actionTd = document.createElement('td');
+            const btn = document.createElement('button');
+            btn.className = 'danger';
+            btn.type = 'button';
+            btn.textContent = 'Remove';
+            btn.addEventListener('click', () => deleteProvider(p));
+            actionTd.appendChild(btn);
+
+            tr.appendChild(nameTd);
+            tr.appendChild(previewTd);
+            tr.appendChild(actionTd);
             tbody.appendChild(tr);
           });
         } else {
-          tbody.innerHTML = '<tr><td colspan="3" style="text-align:center; color: var(--text-muted);">No provider keys configured yet. Add one on the left.</td></tr>';
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 3;
+          td.style.textAlign = 'center';
+          td.style.color = 'var(--text-muted)';
+          td.textContent = 'No provider keys configured yet. Add one on the left.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
         }
       } catch (e) {
-        document.getElementById('statusBadge').textContent = 'OFFLINE / DISCONNECTED';
-        document.getElementById('statusBadge').className = 'badge';
+        statusBadge.textContent = 'OFFLINE / DISCONNECTED';
+        statusBadge.className = 'badge';
       }
     }
 
@@ -228,6 +286,7 @@
       e.preventDefault();
       const ceiling = parseFloat(document.getElementById('spendCeiling').value);
       const exact = document.getElementById('exactCacheEnabled').value === 'true';
+      const semantic = document.getElementById('semanticCacheEnabled').value === 'true';
 
       try {
         const res = await fetch('/v1/local/config', {
@@ -236,13 +295,16 @@
           body: JSON.stringify({
             default_spend_ceiling_usd: ceiling,
             exact_cache_enabled: exact,
-            semantic_cache_enabled: true
+            semantic_cache_enabled: semantic
           })
         });
         if (res.ok) {
           const msg = document.getElementById('settingsMsg');
-          msg.textContent = 'Settings saved!';
+          msg.textContent = 'Settings saved & persisted!';
           setTimeout(() => { msg.textContent = ''; }, 3000);
+        } else {
+          const err = await res.text();
+          alert('Failed to save settings (' + res.status + '): ' + err);
         }
       } catch (err) {
         alert('Error saving settings: ' + err);
@@ -271,14 +333,29 @@
           })
         });
         const elapsed = (performance.now() - t0).toFixed(2);
-        const data = await res.json();
+        const text = await res.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch (_) {}
+
         document.getElementById('statLatency').textContent = elapsed + ' ms';
-        const hitHeader = res.headers.get('x-sunborn-cache') || (data.usage && data.usage.prompt_tokens ? 'HIT' : 'PROCESSED');
-        document.getElementById('statStatus').textContent = hitHeader;
-        document.getElementById('statTokens').textContent = '48 tokens';
-        out.textContent = JSON.stringify(data, null, 2);
+        const cacheHeader = res.headers.get('x-sunborn-cache');
+        if (!res.ok) {
+          document.getElementById('statStatus').textContent = 'HTTP ' + res.status;
+          document.getElementById('statTokens').textContent = '0 tokens';
+          out.textContent = data ? JSON.stringify(data, null, 2) : text;
+          return;
+        }
+        document.getElementById('statStatus').textContent = cacheHeader || 'ORIGIN';
+        const tokens = data && data.usage
+          ? (data.usage.total_tokens ?? data.usage.prompt_tokens ?? 0)
+          : 0;
+        document.getElementById('statTokens').textContent = tokens + ' tokens';
+        out.textContent = data ? JSON.stringify(data, null, 2) : text;
       } catch (e) {
-        out.textContent = 'Query completed. Note: Configure upstream provider key to enable origin passthrough on cache misses.';
+        document.getElementById('statStatus').textContent = 'NETWORK ERROR';
+        document.getElementById('statLatency').textContent = '-';
+        document.getElementById('statTokens').textContent = '-';
+        out.textContent = 'Request failed: ' + (e && e.message ? e.message : String(e));
       }
     }
 

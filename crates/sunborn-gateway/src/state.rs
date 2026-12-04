@@ -20,7 +20,7 @@ use sunborn_invalidation::{
     InvalidationOrchestrator,
 };
 use sunborn_semantic::{
-    DecisionConfig, DecisionEngine, DeterministicEmbeddingProvider, MemoryVectorStore,
+    DecisionConfig, DecisionEngine, DeterministicEmbeddingProvider, MemoryVectorStore, VectorStore,
 };
 
 struct PostgresEpochPersistence(Arc<sunborn_db::PostgresDatabaseStore>);
@@ -89,6 +89,7 @@ pub struct AppState {
     pub autonomic_controller: Arc<AutonomicSelfHealingController>,
     pub vector_clock: Arc<RwLock<VectorClock>>,
     pub origin_provider: Arc<dyn LlmOriginProvider>,
+    pub dynamic_origin: Arc<crate::origin::provider::DynamicOriginProvider>,
     pub api_key_registry: Arc<ApiKeyRegistry>,
     pub selected_embedder: Arc<dyn sunborn_semantic::EmbeddingProvider>,
     /// Tenant learning store. NOTE: Storage tier is configurable via `SUNBORN_LEARNING_WAL_PATH`.
@@ -121,6 +122,19 @@ pub struct AppState {
     pub cel_engine: Arc<crate::cel_policy::CelPolicyEngine>,
     pub mcp_gateway: Arc<crate::mcp_gateway::McpGateway>,
     pub a2a_gateway: Arc<crate::a2a_gateway::A2aGateway>,
+    pub exact_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    pub semantic_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
+    pub local_diagnostics: Arc<LocalDiagnostics>,
+}
+
+#[derive(Default)]
+pub struct LocalDiagnostics {
+    pub exact_hits: std::sync::atomic::AtomicU64,
+    pub semantic_hits: std::sync::atomic::AtomicU64,
+    pub origin_requests: std::sync::atomic::AtomicU64,
+    pub last_vault_reload_utc: RwLock<Option<String>>,
+    pub last_snapshot_persist_utc: RwLock<Option<String>>,
+    pub last_snapshot_restored: RwLock<Option<(usize, usize)>>,
 }
 
 impl AppState {
@@ -393,144 +407,11 @@ impl AppState {
             vc.increment("gateway-primary-node-1");
         }
 
-        let mut arbitrage_entries = Vec::new();
+        let arbitrage_entries = collect_env_arbitrage_entries();
 
-        // An environment variable that is present but empty (a very common
-        // pattern in generated .env files, e.g. `OPENAI_API_KEY=`) must be
-        // treated as unset. `std::env::var` returns Ok("") for it, which
-        // otherwise registers a provider with an empty base URL and turns a
-        // harmless "no provider configured" into a 500 builder error.
-        let non_empty_env =
-            |name: &str| -> Option<String> { optional_env_value(std::env::var(name)) };
-
-        // 1. OpenAI / vLLM / Ollama Provider
-        if let Some(url) =
-            non_empty_env("SUNBORN_LLM_ORIGIN_URL").or_else(|| non_empty_env("OPENAI_API_BASE"))
-        {
-            let api_key = non_empty_env("SUNBORN_LLM_ORIGIN_API_KEY")
-                .or_else(|| non_empty_env("OPENAI_API_KEY"));
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "openai-compatible".into(),
-                provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
-                    url, api_key,
-                )),
-                cost_per_million_input: 2.50,
-                cost_per_million_output: 10.00,
-                priority: 1,
-            });
-        }
-
-        // 2. Native Anthropic Messages Provider (Claude 3.5 Sonnet / Opus)
-        if let Some(anthropic_key) = non_empty_env("ANTHROPIC_API_KEY") {
-            let anthropic_url = non_empty_env("ANTHROPIC_BASE_URL")
-                .unwrap_or_else(|| "https://api.anthropic.com".to_string());
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "anthropic-claude".into(),
-                provider: Arc::new(crate::origin::anthropic::AnthropicMessagesProvider::new(
-                    anthropic_url,
-                    Some(anthropic_key),
-                )),
-                cost_per_million_input: 3.00,
-                cost_per_million_output: 15.00,
-                priority: 2,
-            });
-        }
-
-        // 3. Native Google Gemini Provider (Gemini 1.5 Pro / Flash)
-        if let Some(gemini_key) = non_empty_env("GEMINI_API_KEY") {
-            let gemini_url = non_empty_env("GEMINI_BASE_URL")
-                .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "google-gemini".into(),
-                provider: Arc::new(crate::origin::gemini::GeminiProvider::new(
-                    gemini_url,
-                    Some(gemini_key),
-                )),
-                cost_per_million_input: 1.25,
-                cost_per_million_output: 5.00,
-                priority: 3,
-            });
-        }
-
-        // 4. Native Sarvam AI Indic Sovereign Provider (sarvam-2b)
-        if let Some(sarvam_key) = non_empty_env("SARVAM_API_KEY") {
-            let sarvam_url = non_empty_env("SARVAM_BASE_URL")
-                .unwrap_or_else(|| "https://api.sarvam.ai/v1".to_string());
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "sarvam-indic".into(),
-                provider: Arc::new(crate::origin::sarvam::SarvamOriginProvider::new(
-                    sarvam_url,
-                    Some(sarvam_key),
-                )),
-                cost_per_million_input: 0.15,
-                cost_per_million_output: 0.30,
-                priority: 4,
-            });
-        }
-
-        // 4b. Azure OpenAI, Google Vertex AI, AWS Bedrock enterprise cloud adapters
-        if let (Some(az_ep), Some(az_dep), Some(az_key)) = (
-            non_empty_env("SUNBORN_AZURE_OPENAI_ENDPOINT"),
-            non_empty_env("SUNBORN_AZURE_OPENAI_DEPLOYMENT"),
-            non_empty_env("SUNBORN_AZURE_OPENAI_API_KEY"),
-        ) {
-            let ver = non_empty_env("SUNBORN_AZURE_OPENAI_API_VERSION")
-                .unwrap_or_else(|| "2024-10-21".to_string());
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "azure-openai".into(),
-                provider: Arc::new(crate::origin::AzureOpenAiProvider::new(
-                    az_ep, az_dep, ver, az_key,
-                )),
-                cost_per_million_input: 2.50,
-                cost_per_million_output: 10.00,
-                priority: 5,
-            });
-        }
-        if let (Some(vx_proj), Some(vx_tok)) = (
-            non_empty_env("SUNBORN_VERTEX_PROJECT_ID"),
-            non_empty_env("SUNBORN_VERTEX_ACCESS_TOKEN"),
-        ) {
-            let loc = non_empty_env("SUNBORN_VERTEX_LOCATION")
-                .unwrap_or_else(|| "us-central1".to_string());
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "vertex-ai-gemini".into(),
-                provider: Arc::new(crate::origin::VertexAiProvider::new(vx_proj, loc, vx_tok)),
-                cost_per_million_input: 1.25,
-                cost_per_million_output: 5.00,
-                priority: 6,
-            });
-        }
-        if let (Some(br_reg), Some(br_tok)) = (
-            non_empty_env("SUNBORN_BEDROCK_REGION"),
-            non_empty_env("SUNBORN_BEDROCK_BEARER_TOKEN"),
-        ) {
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "aws-bedrock".into(),
-                provider: Arc::new(crate::origin::BedrockConverseProvider::new(br_reg, br_tok)),
-                cost_per_million_input: 3.00,
-                cost_per_million_output: 15.00,
-                priority: 7,
-            });
-        }
-
-        // 5. Secondary failover provider if explicitly configured
-        if let Some(failover_url) = non_empty_env("SUNBORN_FAILOVER_ORIGIN_URL") {
-            let failover_key = non_empty_env("SUNBORN_FAILOVER_ORIGIN_KEY");
-            arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
-                name: "failover-origin".into(),
-                provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
-                    failover_url,
-                    failover_key,
-                )),
-                cost_per_million_input: 3.00,
-                cost_per_million_output: 15.00,
-                priority: 10,
-            });
-        }
-
-        let origin_provider: Arc<dyn LlmOriginProvider> = if !arbitrage_entries.is_empty() {
+        let initial_origin: Arc<dyn LlmOriginProvider> = if !arbitrage_entries.is_empty() {
             if arbitrage_entries.len() == 1 {
-                arbitrage_entries.remove(0).provider
+                arbitrage_entries[0].provider.clone()
             } else {
                 Arc::new(crate::origin::provider::MultiProviderArbitrageRouter::new(
                     arbitrage_entries,
@@ -539,6 +420,10 @@ impl AppState {
         } else {
             Arc::new(MockOriginProvider::new())
         };
+        let dynamic_origin = Arc::new(crate::origin::provider::DynamicOriginProvider::new(
+            initial_origin,
+        ));
+        let origin_provider: Arc<dyn LlmOriginProvider> = dynamic_origin.clone();
         let shadow_sample_rate = std::env::var("SUNBORN_SHADOW_SAMPLE_RATE")
             .ok()
             .and_then(|v| v.trim().parse::<f64>().ok())
@@ -796,6 +681,13 @@ impl AppState {
             }
         }
 
+        let exact_cache_flag = Arc::new(std::sync::atomic::AtomicBool::new(
+            config.cache.exact_cache_enabled,
+        ));
+        let semantic_cache_flag = Arc::new(std::sync::atomic::AtomicBool::new(
+            config.cache.semantic_cache_enabled,
+        ));
+
         let this = Self {
             config,
             cache: selected_cache,
@@ -850,6 +742,7 @@ impl AppState {
             autonomic_controller,
             vector_clock,
             origin_provider,
+            dynamic_origin,
             api_key_registry,
             selected_embedder,
             learning_store,
@@ -872,6 +765,9 @@ impl AppState {
             cel_engine: Arc::new(crate::cel_policy::CelPolicyEngine::new()),
             mcp_gateway: Arc::new(crate::mcp_gateway::McpGateway::new()),
             a2a_gateway: Arc::new(crate::a2a_gateway::A2aGateway::new()),
+            exact_cache_enabled: exact_cache_flag,
+            semantic_cache_enabled: semantic_cache_flag,
+            local_diagnostics: Arc::new(LocalDiagnostics::default()),
         };
 
         // Automatic crash-recovery: resume any incomplete or interrupted tenant erasure tasks,
@@ -1074,6 +970,208 @@ impl AppState {
             "Loaded task-stratified conformal calibration manifest into DecisionEngine"
         );
         Ok(Some(manifest))
+    }
+
+    /// Returns true if exact caching is currently enabled at runtime.
+    pub fn is_exact_cache_enabled(&self) -> bool {
+        self.exact_cache_enabled
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Updates the runtime exact cache toggle.
+    pub fn set_exact_cache_enabled(&self, enabled: bool) {
+        self.exact_cache_enabled
+            .store(enabled, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Returns true if semantic caching is currently enabled at runtime.
+    pub fn is_semantic_cache_enabled(&self) -> bool {
+        self.semantic_cache_enabled
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Updates the runtime semantic cache toggle.
+    pub fn set_semantic_cache_enabled(&self, enabled: bool) {
+        self.semantic_cache_enabled
+            .store(enabled, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Rebuilds the active upstream origin router by merging environment-configured
+    /// providers with credentials stored in the encrypted `LocalCredentialVault`.
+    /// Safe to call at startup and immediately after `/v1/local/providers` mutations.
+    pub fn reload_local_vault_providers(&self, vault: &sunborn_identity::LocalCredentialVault) {
+        if sunborn_core::is_production_mode() {
+            return;
+        }
+        let mut entries = collect_env_arbitrage_entries();
+        entries.extend(collect_vault_arbitrage_entries(vault));
+
+        let next: Arc<dyn LlmOriginProvider> = if entries.is_empty() {
+            Arc::new(MockOriginProvider::new())
+        } else if entries.len() == 1 {
+            entries.remove(0).provider
+        } else {
+            Arc::new(crate::origin::provider::MultiProviderArbitrageRouter::new(
+                entries,
+            ))
+        };
+        tracing::info!(
+            is_mock = next.is_mock(),
+            "Reloaded local origin provider routing from encrypted credential vault"
+        );
+        self.dynamic_origin.swap(next);
+        *write_lock(&self.local_diagnostics.last_vault_reload_utc) =
+            Some(chrono::Utc::now().to_rfc3339());
+    }
+
+    pub fn record_exact_hit(&self) {
+        self.local_diagnostics
+            .exact_hits
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn record_semantic_hit(&self) {
+        self.local_diagnostics
+            .semantic_hits
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn record_origin_request(&self) {
+        self.local_diagnostics
+            .origin_requests
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub async fn local_diagnostics_snapshot(&self) -> serde_json::Value {
+        let exact_hits = self
+            .local_diagnostics
+            .exact_hits
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let semantic_hits = self
+            .local_diagnostics
+            .semantic_hits
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let origin_requests = self
+            .local_diagnostics
+            .origin_requests
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let total = exact_hits + semantic_hits + origin_requests;
+        let hit_rate = if total > 0 {
+            (exact_hits + semantic_hits) as f64 / total as f64
+        } else {
+            0.0
+        };
+        let exact_entries = self.memory_cache.entry_count().await;
+        let exact_bytes = self.memory_cache.current_bytes().await;
+        let last_vault_reload_utc = self
+            .local_diagnostics
+            .last_vault_reload_utc
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let last_snapshot_persist_utc = self
+            .local_diagnostics
+            .last_snapshot_persist_utc
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let last_snapshot_restored = *self
+            .local_diagnostics
+            .last_snapshot_restored
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+
+        serde_json::json!({
+            "exact_hits": exact_hits,
+            "semantic_hits": semantic_hits,
+            "origin_requests": origin_requests,
+            "cache_hit_rate": (hit_rate * 10000.0).round() / 10000.0,
+            "exact_cache_entries": exact_entries,
+            "exact_cache_bytes": exact_bytes,
+            "origin_mode": if self.origin_provider.is_mock() { "mock" } else { "live_upstream" },
+            "last_vault_reload_utc": last_vault_reload_utc,
+            "last_snapshot_persist_utc": last_snapshot_persist_utc,
+            "last_snapshot_restored": last_snapshot_restored,
+        })
+    }
+
+    /// Atomically persists the in-memory exact cache and vector store snapshots to `dir`
+    /// so local desktop users retain cached answers across restarts.
+    pub async fn persist_local_cache_snapshots_to(
+        &self,
+        dir: &std::path::Path,
+    ) -> std::io::Result<(usize, usize)> {
+        std::fs::create_dir_all(dir)?;
+
+        let exact_entries = self.memory_cache.export_snapshot().await;
+        let exact_count = exact_entries.len();
+        let exact_path = dir.join("exact_cache.snapshot.json");
+        let exact_tmp = dir.join("exact_cache.snapshot.json.tmp");
+        let exact_bytes = serde_json::to_vec(&exact_entries)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(&exact_tmp, exact_bytes)?;
+        std::fs::rename(&exact_tmp, &exact_path)?;
+
+        let vector_entries = self
+            .memory_vector_store
+            .all_entries()
+            .await
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let vector_count = vector_entries.len();
+        let vector_path = dir.join("vector_store.snapshot.json");
+        let vector_tmp = dir.join("vector_store.snapshot.json.tmp");
+        let vector_bytes = serde_json::to_vec(&vector_entries)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(&vector_tmp, vector_bytes)?;
+        std::fs::rename(&vector_tmp, &vector_path)?;
+
+        *write_lock(&self.local_diagnostics.last_snapshot_persist_utc) =
+            Some(chrono::Utc::now().to_rfc3339());
+
+        Ok((exact_count, vector_count))
+    }
+
+    /// Restores exact cache and vector store snapshots from `dir` if present.
+    pub async fn restore_local_cache_snapshots_from(
+        &self,
+        dir: &std::path::Path,
+    ) -> (usize, usize) {
+        let mut restored_exact = 0usize;
+        let mut restored_vectors = 0usize;
+
+        let exact_path = dir.join("exact_cache.snapshot.json");
+        if let Ok(bytes) = std::fs::read(&exact_path) {
+            if let Ok(entries) = serde_json::from_slice::<Vec<sunborn_cache::CacheEntry>>(&bytes) {
+                restored_exact = self.memory_cache.import_snapshot(entries).await;
+            }
+        }
+
+        let vector_path = dir.join("vector_store.snapshot.json");
+        if let Ok(bytes) = std::fs::read(&vector_path) {
+            if let Ok(entries) =
+                serde_json::from_slice::<Vec<sunborn_semantic::VectorEntry>>(&bytes)
+            {
+                for entry in entries {
+                    if self.memory_vector_store.insert(entry).await.is_ok() {
+                        restored_vectors += 1;
+                    }
+                }
+            }
+        }
+
+        if restored_exact > 0 || restored_vectors > 0 {
+            tracing::info!(
+                restored_exact,
+                restored_vectors,
+                dir = %dir.display(),
+                "Restored local exact cache and vector store snapshots from disk"
+            );
+        }
+
+        *write_lock(&self.local_diagnostics.last_snapshot_restored) =
+            Some((restored_exact, restored_vectors));
+
+        (restored_exact, restored_vectors)
     }
 
     /// Returns true if DragonflyCacheStore (either directly or via TieredExactCache L2) is actively wired into the exact cache path.
@@ -1475,6 +1573,245 @@ fn optional_env_value(value: Result<String, std::env::VarError>) -> Option<Strin
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+fn collect_env_arbitrage_entries() -> Vec<crate::origin::provider::ArbitrageProviderEntry> {
+    let mut arbitrage_entries = Vec::new();
+    let non_empty_env = |name: &str| -> Option<String> { optional_env_value(std::env::var(name)) };
+
+    // 1. OpenAI / vLLM / Ollama Provider
+    if let Some(url) =
+        non_empty_env("SUNBORN_LLM_ORIGIN_URL").or_else(|| non_empty_env("OPENAI_API_BASE"))
+    {
+        let api_key =
+            non_empty_env("SUNBORN_LLM_ORIGIN_API_KEY").or_else(|| non_empty_env("OPENAI_API_KEY"));
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "openai-compatible".into(),
+            provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                url, api_key,
+            )),
+            cost_per_million_input: 2.50,
+            cost_per_million_output: 10.00,
+            priority: 1,
+        });
+    }
+
+    // 2. Native Anthropic Messages Provider (Claude 3.5 Sonnet / Opus)
+    if let Some(anthropic_key) = non_empty_env("ANTHROPIC_API_KEY") {
+        let anthropic_url = non_empty_env("ANTHROPIC_BASE_URL")
+            .unwrap_or_else(|| "https://api.anthropic.com".to_string());
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "anthropic-claude".into(),
+            provider: Arc::new(crate::origin::anthropic::AnthropicMessagesProvider::new(
+                anthropic_url,
+                Some(anthropic_key),
+            )),
+            cost_per_million_input: 3.00,
+            cost_per_million_output: 15.00,
+            priority: 2,
+        });
+    }
+
+    // 3. Native Google Gemini Provider (Gemini 1.5 Pro / Flash)
+    if let Some(gemini_key) = non_empty_env("GEMINI_API_KEY") {
+        let gemini_url = non_empty_env("GEMINI_BASE_URL")
+            .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "google-gemini".into(),
+            provider: Arc::new(crate::origin::gemini::GeminiProvider::new(
+                gemini_url,
+                Some(gemini_key),
+            )),
+            cost_per_million_input: 1.25,
+            cost_per_million_output: 5.00,
+            priority: 3,
+        });
+    }
+
+    // 4. Native Sarvam AI Indic Sovereign Provider (sarvam-2b)
+    if let Some(sarvam_key) = non_empty_env("SARVAM_API_KEY") {
+        let sarvam_url = non_empty_env("SARVAM_BASE_URL")
+            .unwrap_or_else(|| "https://api.sarvam.ai/v1".to_string());
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "sarvam-indic".into(),
+            provider: Arc::new(crate::origin::sarvam::SarvamOriginProvider::new(
+                sarvam_url,
+                Some(sarvam_key),
+            )),
+            cost_per_million_input: 0.15,
+            cost_per_million_output: 0.30,
+            priority: 4,
+        });
+    }
+
+    // 4b. Azure OpenAI, Google Vertex AI, AWS Bedrock enterprise cloud adapters
+    if let (Some(az_ep), Some(az_dep), Some(az_key)) = (
+        non_empty_env("SUNBORN_AZURE_OPENAI_ENDPOINT"),
+        non_empty_env("SUNBORN_AZURE_OPENAI_DEPLOYMENT"),
+        non_empty_env("SUNBORN_AZURE_OPENAI_API_KEY"),
+    ) {
+        let ver = non_empty_env("SUNBORN_AZURE_OPENAI_API_VERSION")
+            .unwrap_or_else(|| "2024-10-21".to_string());
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "azure-openai".into(),
+            provider: Arc::new(crate::origin::AzureOpenAiProvider::new(
+                az_ep, az_dep, ver, az_key,
+            )),
+            cost_per_million_input: 2.50,
+            cost_per_million_output: 10.00,
+            priority: 5,
+        });
+    }
+    if let (Some(vx_proj), Some(vx_tok)) = (
+        non_empty_env("SUNBORN_VERTEX_PROJECT_ID"),
+        non_empty_env("SUNBORN_VERTEX_ACCESS_TOKEN"),
+    ) {
+        let loc =
+            non_empty_env("SUNBORN_VERTEX_LOCATION").unwrap_or_else(|| "us-central1".to_string());
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "vertex-ai-gemini".into(),
+            provider: Arc::new(crate::origin::VertexAiProvider::new(vx_proj, loc, vx_tok)),
+            cost_per_million_input: 1.25,
+            cost_per_million_output: 5.00,
+            priority: 6,
+        });
+    }
+    if let (Some(br_reg), Some(br_tok)) = (
+        non_empty_env("SUNBORN_BEDROCK_REGION"),
+        non_empty_env("SUNBORN_BEDROCK_BEARER_TOKEN"),
+    ) {
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "aws-bedrock".into(),
+            provider: Arc::new(crate::origin::BedrockConverseProvider::new(br_reg, br_tok)),
+            cost_per_million_input: 3.00,
+            cost_per_million_output: 15.00,
+            priority: 7,
+        });
+    }
+
+    // 5. Secondary failover provider if explicitly configured
+    if let Some(failover_url) = non_empty_env("SUNBORN_FAILOVER_ORIGIN_URL") {
+        let failover_key = non_empty_env("SUNBORN_FAILOVER_ORIGIN_KEY");
+        arbitrage_entries.push(crate::origin::provider::ArbitrageProviderEntry {
+            name: "failover-origin".into(),
+            provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                failover_url,
+                failover_key,
+            )),
+            cost_per_million_input: 3.00,
+            cost_per_million_output: 15.00,
+            priority: 10,
+        });
+    }
+
+    arbitrage_entries
+}
+
+fn collect_vault_arbitrage_entries(
+    vault: &sunborn_identity::LocalCredentialVault,
+) -> Vec<crate::origin::provider::ArbitrageProviderEntry> {
+    let mut entries = Vec::new();
+    for (name, api_key, base_url, _default_model) in vault.list_routing_credentials() {
+        let clean_url = base_url
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty());
+        match name.as_str() {
+            "openai" => {
+                let url = clean_url.unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-openai".into(),
+                    provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 2.50,
+                    cost_per_million_output: 10.00,
+                    priority: 1,
+                });
+            }
+            "anthropic" => {
+                let url = clean_url.unwrap_or_else(|| "https://api.anthropic.com".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-anthropic".into(),
+                    provider: Arc::new(crate::origin::anthropic::AnthropicMessagesProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 3.00,
+                    cost_per_million_output: 15.00,
+                    priority: 2,
+                });
+            }
+            "gemini" | "google" => {
+                let url = clean_url
+                    .unwrap_or_else(|| "https://generativelanguage.googleapis.com".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-gemini".into(),
+                    provider: Arc::new(crate::origin::gemini::GeminiProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 1.25,
+                    cost_per_million_output: 5.00,
+                    priority: 3,
+                });
+            }
+            "groq" => {
+                let url = clean_url.unwrap_or_else(|| "https://api.groq.com/openai/v1".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-groq".into(),
+                    provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 0.27,
+                    cost_per_million_output: 0.27,
+                    priority: 2,
+                });
+            }
+            "ollama" => {
+                let url = clean_url.unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-ollama".into(),
+                    provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 0.0,
+                    cost_per_million_output: 0.0,
+                    priority: 1,
+                });
+            }
+            "sarvam" => {
+                let url = clean_url.unwrap_or_else(|| "https://api.sarvam.ai/v1".to_string());
+                entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                    name: "vault-sarvam".into(),
+                    provider: Arc::new(crate::origin::sarvam::SarvamOriginProvider::new(
+                        url,
+                        Some(api_key),
+                    )),
+                    cost_per_million_input: 0.15,
+                    cost_per_million_output: 0.30,
+                    priority: 4,
+                });
+            }
+            other => {
+                if let Some(url) = clean_url {
+                    entries.push(crate::origin::provider::ArbitrageProviderEntry {
+                        name: format!("vault-{other}"),
+                        provider: Arc::new(crate::origin::provider::HttpLlmOriginProvider::new(
+                            url,
+                            Some(api_key),
+                        )),
+                        cost_per_million_input: 2.50,
+                        cost_per_million_output: 10.00,
+                        priority: 5,
+                    });
+                }
+            }
+        }
+    }
+    entries
 }
 
 #[cfg(test)]

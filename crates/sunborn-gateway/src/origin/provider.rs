@@ -720,6 +720,52 @@ impl LlmOriginProvider for MultiProviderArbitrageRouter {
     }
 }
 
+/// Thread-safe hot-swappable wrapper around `Arc<dyn LlmOriginProvider>`.
+/// Allows local BYOK vault updates in `/cockpit` to take effect immediately
+/// without restarting the gateway.
+pub struct DynamicOriginProvider {
+    inner: std::sync::RwLock<Arc<dyn LlmOriginProvider>>,
+}
+
+impl DynamicOriginProvider {
+    pub fn new(initial: Arc<dyn LlmOriginProvider>) -> Self {
+        Self {
+            inner: std::sync::RwLock::new(initial),
+        }
+    }
+
+    pub fn current(&self) -> Arc<dyn LlmOriginProvider> {
+        self.inner.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn swap(&self, next: Arc<dyn LlmOriginProvider>) {
+        let mut guard = self.inner.write().unwrap_or_else(|e| e.into_inner());
+        *guard = next;
+    }
+}
+
+#[async_trait]
+impl LlmOriginProvider for DynamicOriginProvider {
+    async fn execute(&self, req: &RequestEnvelope) -> Result<OriginExecutionResult> {
+        self.current().execute(req).await
+    }
+
+    async fn execute_stream(
+        &self,
+        req: &RequestEnvelope,
+    ) -> Result<tokio::sync::mpsc::Receiver<Result<OriginStreamChunk>>> {
+        self.current().execute_stream(req).await
+    }
+
+    fn is_mock(&self) -> bool {
+        self.current().is_mock()
+    }
+
+    async fn health_check(&self) -> Result<()> {
+        self.current().health_check().await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

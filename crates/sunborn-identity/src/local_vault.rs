@@ -284,6 +284,27 @@ impl LocalCredentialVault {
         cache.get(&name).map(|r| r.api_key.clone())
     }
 
+    /// Retrieves full decrypted provider credentials (name, api_key, base_url, default_model)
+    /// for in-process upstream origin routing only.
+    pub fn list_routing_credentials(
+        &self,
+    ) -> Vec<(String, String, Option<String>, Option<String>)> {
+        let cache = read_lock(&self.cache);
+        let mut out: Vec<_> = cache
+            .iter()
+            .map(|(name, rec)| {
+                (
+                    name.clone(),
+                    rec.api_key.clone(),
+                    rec.base_url.clone(),
+                    rec.default_model.clone(),
+                )
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
     /// Removes a provider's credential.
     pub fn remove_provider(&self, provider_name: &str) -> Result<bool> {
         let name = provider_name.trim().to_lowercase();

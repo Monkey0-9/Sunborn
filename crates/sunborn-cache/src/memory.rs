@@ -65,6 +65,36 @@ impl MemoryExactCache {
                 .sum()
         }
     }
+
+    /// Exports all non-expired cache entries for durable local disk snapshots.
+    pub async fn export_snapshot(&self) -> Vec<CacheEntry> {
+        let gdsf_guard = self.gdsf.read().await;
+        if let Some(ref gdsf) = *gdsf_guard {
+            gdsf.values().filter(|e| !e.is_expired()).cloned().collect()
+        } else {
+            self.entries
+                .read()
+                .await
+                .values()
+                .filter(|e| !e.is_expired())
+                .cloned()
+                .collect()
+        }
+    }
+
+    /// Restores non-expired cache entries from a local disk snapshot.
+    pub async fn import_snapshot(&self, entries: Vec<CacheEntry>) -> usize {
+        let mut imported = 0usize;
+        for entry in entries {
+            if entry.is_expired() {
+                continue;
+            }
+            if self.set(entry).await.is_ok() {
+                imported += 1;
+            }
+        }
+        imported
+    }
 }
 
 #[async_trait]

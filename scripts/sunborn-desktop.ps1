@@ -71,6 +71,7 @@ if (-not $AlreadyRunning) {
         "SUNBORN_DB_BACKEND" = "memory"
         "SUNBORN_KMS_PROVIDER" = "local"
         "SUNBORN_EXECUTION_STORE_PATH" = (Join-Path $DataDir "execution.wal")
+        "SUNBORN_LOCAL_CACHE_DIR" = (Join-Path $DataDir "cache")
     }
 
     $LogOut = Join-Path $DataDir "gateway.stdout.log"
