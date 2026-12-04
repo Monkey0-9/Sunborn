@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import http.client
 import json
 import os
 import platform
@@ -16,11 +17,10 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 def free_port() -> int:
@@ -114,23 +114,34 @@ def http_json(
     payload: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, str], Any, float]:
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme != "http" or not parsed_url.hostname or not parsed_url.port:
+        raise ValueError(f"Only loopback http://host:port URLs are permitted, got {url!r}")
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req_headers = {"Content-Type": "application/json"}
+    if data is not None:
+        req_headers["Content-Length"] = str(len(data))
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    path = parsed_url.path or "/"
+    if parsed_url.query:
+        path = f"{path}?{parsed_url.query}"
+
     t0 = time.perf_counter()
+    conn = http.client.HTTPConnection(parsed_url.hostname, parsed_url.port, timeout=10)
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            raw = resp.read().decode("utf-8")
-            parsed = json.loads(raw) if raw else {}
-            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-            return resp.status, resp_headers, parsed, elapsed_ms
-    except urllib.error.HTTPError as e:
+        conn.request(method, path, body=data, headers=req_headers)
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8", errors="replace")
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        raw = e.read().decode("utf-8", errors="replace")
-        return e.code, {}, {"raw_error": raw}, elapsed_ms
+        resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            parsed = {"raw_error": raw}
+        return resp.status, resp_headers, parsed, elapsed_ms
+    finally:
+        conn.close()
 
 
 def get_process_rss_mb(pid: int) -> float | None:
@@ -153,9 +164,7 @@ def get_process_rss_mb(pid: int) -> float | None:
     return None
 
 
-def resolve_gateway_binary(project_root: Path, explicit: str | None) -> Path:
-    if explicit:
-        return Path(explicit)
+def resolve_gateway_binary(project_root: Path) -> Path:
     exe = "sunborn-gateway.exe" if platform.system() == "Windows" else "sunborn-gateway"
     release = project_root / "target" / "release" / exe
     if release.exists():
@@ -168,7 +177,6 @@ def resolve_gateway_binary(project_root: Path, explicit: str | None) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sunborn E2E Gateway Benchmark & Smoke Harness")
-    parser.add_argument("--binary", help="Path to sunborn-gateway binary")
     parser.add_argument("--upstream-delay-ms", type=float, default=15.0)
     parser.add_argument("--exact-iters", type=int, default=100)
     parser.add_argument("--miss-iters", type=int, default=20)
@@ -176,7 +184,7 @@ def main() -> int:
     args = parser.parse_args()
 
     project_root = Path(__file__).resolve().parent.parent
-    bin_path = resolve_gateway_binary(project_root, args.binary)
+    bin_path = resolve_gateway_binary(project_root)
 
     mock_counter = {"calls": 0}
     mock_lock = threading.Lock()

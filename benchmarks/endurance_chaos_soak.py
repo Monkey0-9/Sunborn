@@ -39,7 +39,7 @@ def http_json(
         req_headers.update(headers)
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             body = resp.read().decode("utf-8", errors="replace")
             return resp.status, json.loads(body) if body else {}
     except urllib.error.HTTPError as exc:

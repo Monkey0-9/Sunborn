@@ -29,6 +29,11 @@ spec:
       containers:
         - name: gateway
           image: ghcr.io/sunborn/sunborn-gateway:REPLACE_WITH_VERIFIED_IMMUTABLE_DIGEST
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
               name: http

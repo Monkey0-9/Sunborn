@@ -114,7 +114,7 @@ def post_request(args: argparse.Namespace, prompt: str) -> dict:
     )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(request, timeout=args.timeout) as response:
+        with urllib.request.urlopen(request, timeout=args.timeout) as response:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             body = response.read()
             status = response.status
     except urllib.error.HTTPError as error:

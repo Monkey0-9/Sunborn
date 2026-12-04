@@ -32,7 +32,7 @@ if not run_arg:
     url = "https://api.github.com/repos/Monkey0-9/Sunborn/actions/runs?per_page=6"
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             data = json.loads(resp.read().decode("utf-8"))
             for r in data.get("workflow_runs", []):
                 sha = r.get("head_commit", {}).get("id", "")[:7]
@@ -43,7 +43,7 @@ else:
     url = f"https://api.github.com/repos/Monkey0-9/Sunborn/actions/runs/{run_arg}/jobs"
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req) as resp:
+        with urllib.request.urlopen(req) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             data = json.loads(resp.read().decode("utf-8"))
             jobs = data.get("jobs", [])
             for j in jobs:

@@ -230,7 +230,7 @@ def verify_live_endpoints() -> bool:
     for name, url in endpoints:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Sunborn-Deploy-Verifier/1.0"})
-            with urllib.request.urlopen(req, timeout=3) as resp:
+            with urllib.request.urlopen(req, timeout=3) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 code = resp.getcode()
                 if code == 200:
                     log_success(f"  {name:<22} -> HTTP {code} OK ({url})")

@@ -70,10 +70,11 @@ jobs:
       - name: Build & Package Desktop Distribution
         shell: powershell
         env:
+          GITHUB_REF_NAME_RAW: ${{ github.ref_name }}
           WINDOWS_CODESIGN_PFX_BASE64: ${{ secrets.WINDOWS_CODESIGN_PFX_BASE64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PASSWORD }}
         run: |
-          $ver = "${{ github.ref_name }}".TrimStart('v')
+          $ver = "$env:GITHUB_REF_NAME_RAW".TrimStart('v')
           if (-not $ver) { $ver = "1.0.0" }
           $pfxTemp = $null
           $requireSig = $false
@@ -94,8 +95,10 @@ jobs:
 
       - name: Verify Clean-Machine Installation & Smoke Test
         shell: powershell
+        env:
+          GITHUB_REF_NAME_RAW: ${{ github.ref_name }}
         run: |
-          $ver = "${{ github.ref_name }}".TrimStart('v')
+          $ver = "$env:GITHUB_REF_NAME_RAW".TrimStart('v')
           if (-not $ver) { $ver = "1.0.0" }
           .\scripts\verify-clean-vm-acceptance.ps1 -DistDir target\dist -Version $ver -StripToolchainPath
 
