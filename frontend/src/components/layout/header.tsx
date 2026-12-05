@@ -162,297 +162,188 @@ export function Header() {
   ];
 
   return (
-    <header role="banner" className="sticky top-0 z-50 w-full border-b border-white/[0.08] bg-[#020617]/85 backdrop-blur-3xl shadow-glass transition-all">
-      {isSimulated && (
-        <aside aria-label="Simulation Mode Alert" className="w-full bg-amber-500/15 border-b border-amber-500/30 text-amber-300 px-4 py-1.5 text-xs font-mono flex items-center justify-center gap-2">
-          <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span>SIMULATION MODE ACTIVE — Gateway offline or unauthenticated; actions are local sandbox demonstrations and do not mutate live production state.</span>
-        </aside>
-      )}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Left Brand Emblem */}
-          <div className="flex items-center gap-5">
-            <Link href="/" className="flex items-center gap-3 group focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-xl p-1">
-              <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-violet-600 shadow-glow p-0.5 transition-transform duration-300 group-hover:scale-105">
-                <div className="w-full h-full bg-[#030712] rounded-[10px] flex items-center justify-center">
-                  <Zap className="w-5 h-5 text-cyan-400 fill-cyan-400/25 group-hover:scale-110 transition-transform" />
-                </div>
-              </div>
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-base tracking-tight text-white group-hover:text-cyan-300 transition-colors">
-                    SUNBORN
-                  </span>
-                  <span className="px-1.5 py-0.2 rounded-md bg-cyan-950/80 border border-cyan-500/40 text-[10px] font-mono font-bold text-cyan-300 shadow-inner">
-                    L6/L7 PROXY
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono text-slate-400 tracking-tight">
-                  Autonomous AI Gateway
-                </span>
-              </div>
-            </Link>
+    <>
+      <header role="banner" className="sticky top-0 z-40 w-full border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur-sm">
+        {isSimulated && gatewayStatus !== "live" && (
+          <aside aria-label="Simulation Mode Alert" className="w-full bg-amber-500/10 border-b border-amber-500/20 text-amber-300 px-4 py-1 text-xs font-mono flex items-center justify-center gap-2">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Simulation mode active — gateway offline or unauthenticated; actions are local sandbox demonstrations.</span>
+          </aside>
+        )}
+        <div className="px-4 sm:px-6">
+          <div className="flex items-center justify-between h-14 gap-4">
+            {/* Left Brand + Status */}
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Toggle Mobile Navigation Menu"
+                aria-expanded={mobileMenuOpen}
+                className="lg:hidden p-1.5 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white transition-colors"
+              >
+                {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
 
-            {/* Live Telemetry Pill */}
-            <div className="hidden lg:flex items-center gap-2 pl-4 border-l border-white/[0.08]">
+              <Link href="/" className="flex items-center gap-2.5 shrink-0 rounded-lg px-1 py-0.5">
+                <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-zinc-100 text-zinc-950">
+                  <Zap className="w-4 h-4 fill-current" />
+                </div>
+                <span className="font-semibold text-sm tracking-tight text-zinc-100">Sunborn</span>
+              </Link>
+
+              <span className="hidden sm:inline-block h-4 w-px bg-zinc-800" aria-hidden="true" />
+
               <button
                 type="button"
                 onClick={() => setShowDiagnostics(true)}
-                title="Click to view live infrastructure diagnostics & cluster topology"
-                className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800/90 border border-white/10 hover:border-cyan-500/40 text-xs font-mono transition-all cursor-pointer group focus-visible:ring-2 focus-visible:ring-cyan-400"
+                title="View gateway diagnostics and subsystem status"
+                className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-mono whitespace-nowrap transition-colors cursor-pointer"
               >
                 <span className="sr-only">Open cluster diagnostics: Gateway status</span>
-                <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span
-                    className={cn(
-                      "radar-ping-ring absolute inline-flex h-full w-full rounded-full opacity-75",
-                      gatewayStatus === "live" ? "bg-emerald-400" : "bg-amber-400"
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "relative inline-flex rounded-full h-2 w-2",
-                      gatewayStatus === "live" ? "bg-emerald-500" : "bg-amber-500"
-                    )}
-                  />
-                </span>
-                <span className="text-slate-400">GW:</span>
                 <span
                   className={cn(
-                    "font-bold",
+                    "inline-block h-1.5 w-1.5 rounded-full shrink-0",
                     circuitBreaker === "OPEN"
-                      ? "text-rose-400"
+                      ? "bg-red-500"
                       : gatewayStatus === "live"
-                      ? "text-emerald-400"
-                      : isSimulated
-                      ? "text-amber-400"
-                      : "text-slate-400"
+                      ? "bg-emerald-500"
+                      : "bg-amber-500"
                   )}
-                >
+                  aria-hidden="true"
+                />
+                <span className="text-zinc-300">
                   {circuitBreaker === "OPEN"
-                    ? "CIRCUIT OPEN"
+                    ? "Circuit Open"
                     : gatewayStatus === "live"
                     ? pingMs !== null
-                      ? `ACTIVE · ${pingMs}ms`
-                      : "ACTIVE"
+                      ? `Gateway · ${pingMs}ms`
+                      : "Gateway · Live"
                     : isSimulated
-                    ? "SIMULATION"
-                    : "STANDBY"}
-                </span>
-                <span className="text-[10px] px-1 py-0.2 rounded bg-white/5 text-cyan-400 font-semibold group-hover:bg-cyan-500/20">
-                  HUD
+                    ? "Simulation"
+                    : "Standby"}
                 </span>
               </button>
-
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/70 border border-white/10 text-xs font-mono text-slate-400">
-                <Globe className="w-3 h-3 text-violet-400" />
-                <span>EPOCH:</span>
-                <span className="text-white font-semibold">#{epoch ?? "—"}</span>
-              </div>
             </div>
-          </div>
 
-          {/* Center Navigation Links (Desktop) */}
-          <nav role="navigation" aria-label="Main Navigation" className="hidden xl:flex items-center gap-1 bg-white/[0.02] border border-white/[0.06] p-1 rounded-xl backdrop-blur-md">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
+            {/* Right Controls */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Currency Mode"
+                className="hidden xl:flex items-center p-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs font-mono"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCurrency("INR")}
                   className={cn(
-                    "relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cyan-400",
-                    isActive
-                      ? "text-white bg-white/[0.12] shadow-sm font-semibold border border-white/10"
-                      : "text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]"
+                    "px-2 py-1 rounded text-[11px] font-medium transition-colors",
+                    currency === "INR" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
                   )}
+                  aria-pressed={currency === "INR"}
                 >
-                  <Icon
-                    className={cn(
-                      "w-3.5 h-3.5 transition-colors",
-                      isActive ? "text-cyan-400" : "text-slate-400"
-                    )}
-                  />
-                  <span>{item.name}</span>
-                  {isActive && (
-                    <span className="absolute -bottom-1 left-3 right-3 h-0.5 bg-gradient-to-r from-cyan-400 to-indigo-500 rounded-full" />
+                  ₹ INR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrency("USD")}
+                  className={cn(
+                    "px-2 py-1 rounded text-[11px] font-medium transition-colors",
+                    currency === "USD" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
                   )}
-                </Link>
-              );
-            })}
-          </nav>
+                  aria-pressed={currency === "USD"}
+                >
+                  $ USD
+                </button>
+              </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Sovereign Currency Switcher (USD $ / INR ₹) */}
-            <div
-              role="group"
-              aria-label="Currency Mode"
-              className="hidden lg:flex items-center p-0.5 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-mono"
-            >
+              <div
+                role="group"
+                aria-label="Console View Mode"
+                className="hidden md:flex items-center p-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setPersona("executive")}
+                  className={cn(
+                    "px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors",
+                    persona === "executive" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
+                  )}
+                  aria-pressed={persona === "executive"}
+                  aria-label="Switch to Executive Cockpit view"
+                >
+                  Executive Cockpit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPersona("developer")}
+                  className={cn(
+                    "px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors",
+                    persona === "developer" ? "bg-zinc-800 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
+                  )}
+                  aria-pressed={persona === "developer"}
+                  aria-label="Switch to Developer Sandbox view"
+                >
+                  Developer Sandbox
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setCurrency("INR")}
+                onClick={() => setShowByokModal(true)}
                 className={cn(
-                  "px-2 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1",
-                  currency === "INR"
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
+                  "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-mono whitespace-nowrap transition-colors",
+                  byokApiKey
+                    ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-700"
                 )}
-                aria-pressed={currency === "INR"}
+                aria-label="Configure BYOK API Key"
               >
-                <span>₹</span>
-                <span>INR</span>
+                <KeyIcon className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                <span>{byokApiKey ? "BYOK Active" : "BYOK"}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setCurrency("USD")}
+
+              <CommandMenu />
+
+              <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs font-mono">
+                <span className="text-zinc-500">Tenant:</span>
+                <select
+                  aria-label="Active Multi-Tenant Scope"
+                  value={activeTenant}
+                  onChange={(e) => setActiveTenant(e.target.value)}
+                  className="bg-transparent text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                >
+                  <option value="tenant-enterprise-fintech" className="bg-zinc-950 text-zinc-100">
+                    fintech-prod
+                  </option>
+                  <option value="tenant-healthcare-ai" className="bg-zinc-950 text-zinc-100">
+                    healthcare-prod
+                  </option>
+                  <option value="tenant-autonomous-agent" className="bg-zinc-950 text-zinc-100">
+                    agent-cluster
+                  </option>
+                </select>
+              </div>
+
+              <Link
+                href="/login"
+                aria-label={sessionAuth ? "Session active" : "Login"}
                 className={cn(
-                  "px-2 py-1 rounded text-[11px] font-medium transition-colors flex items-center gap-1",
-                  currency === "USD"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
+                  "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap transition-colors",
+                  sessionAuth
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-200 hover:bg-zinc-800"
                 )}
-                aria-pressed={currency === "USD"}
               >
-                <span>$</span>
-                <span>USD</span>
-              </button>
+                <UserCheck className="w-3.5 h-3.5 text-zinc-400" />
+                <span className="hidden sm:inline">{sessionAuth ? "Session Active" : "Sign in"}</span>
+              </Link>
             </div>
-
-            {/* Persona Switcher */}
-            <div
-              role="group"
-              aria-label="Console View Mode"
-              className="hidden md:flex items-center p-0.5 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-mono"
-            >
-              <button
-                type="button"
-                onClick={() => setPersona("executive")}
-                className={cn(
-                  "px-2.5 py-1 rounded text-[11px] font-medium transition-colors",
-                  persona === "executive"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
-                )}
-                aria-pressed={persona === "executive"}
-                aria-label="Switch to Executive Cockpit view"
-              >
-                Executive Cockpit
-              </button>
-              <button
-                type="button"
-                onClick={() => setPersona("developer")}
-                className={cn(
-                  "px-2.5 py-1 rounded text-[11px] font-medium transition-colors",
-                  persona === "developer"
-                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                    : "text-slate-400 hover:text-slate-200"
-                )}
-                aria-pressed={persona === "developer"}
-                aria-label="Switch to Developer Sandbox view"
-              >
-                Developer Sandbox
-              </button>
-            </div>
-
-            {/* BYOK API Key Trigger */}
-            <button
-              type="button"
-              onClick={() => setShowByokModal(true)}
-              className={cn(
-                "hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-mono transition-colors",
-                byokApiKey
-                  ? "bg-cyan-950/60 border-cyan-500/40 text-cyan-300"
-                  : "bg-slate-900/80 border-white/10 text-slate-400 hover:text-white"
-              )}
-              aria-label="Configure BYOK API Key"
-            >
-              <KeyIcon className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-              <span>{byokApiKey ? "BYOK ACTIVE" : "BYOK"}</span>
-            </button>
-
-            {/* Global Command Menu */}
-            <CommandMenu />
-
-            {/* Tenant Selector Dropdown */}
-            <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/10 text-xs font-mono hover:border-white/20 transition-colors">
-              <span className="text-slate-400">TENANT:</span>
-              <select
-                aria-label="Active Multi-Tenant Scope"
-                value={activeTenant}
-                onChange={(e) => setActiveTenant(e.target.value)}
-                className="bg-transparent text-cyan-300 font-semibold cursor-pointer focus-visible:ring-1 focus-visible:ring-cyan-400 rounded"
-              >
-                <option value="tenant-enterprise-fintech" className="bg-[#030712] text-white">
-                  fintech-prod
-                </option>
-                <option value="tenant-healthcare-ai" className="bg-[#030712] text-white">
-                  healthcare-prod
-                </option>
-                <option value="tenant-autonomous-agent" className="bg-[#030712] text-white">
-                  agent-cluster
-                </option>
-              </select>
-            </div>
-
-            {/* Session / Authentication Pill */}
-            <Link
-              href="/login"
-              aria-label={sessionAuth ? "Session active" : "Login"}
-              className={cn(
-                "flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-mono transition-all focus-visible:ring-2 focus-visible:ring-cyan-400",
-                sessionAuth
-                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 shadow-glow-emerald"
-                  : "bg-white/[0.04] border-white/10 text-slate-300 hover:text-white hover:bg-white/[0.08]"
-              )}
-            >
-              <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden sm:inline font-semibold">
-                {sessionAuth ? "SESSION ACTIVE" : "LOGIN"}
-              </span>
-            </Link>
-
-            {/* Mobile Menu Button */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle Mobile Navigation Menu"
-              aria-expanded={mobileMenuOpen}
-              className="xl:hidden p-2 rounded-xl border border-white/10 bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors focus-visible:ring-2 focus-visible:ring-cyan-400"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
           </div>
         </div>
-      </div>
 
-      {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="xl:hidden border-b border-white/[0.08] bg-[#030712]/98 backdrop-blur-3xl px-4 py-5 animate-in slide-in-from-top-2 duration-200">
-          <div className="max-w-7xl mx-auto space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-mono">
-              <div className="flex items-center gap-2">
-                <span className={cn("w-2 h-2 rounded-full", gatewayStatus === "live" ? "bg-emerald-400" : "bg-amber-400")} />
-                <span className="text-slate-400">GATEWAY STATUS:</span>
-                <span className={cn("font-bold", gatewayStatus === "live" ? "text-emerald-400" : "text-amber-400")}>
-                  {gatewayStatus === "live" && pingMs !== null ? `ONLINE (${pingMs}ms)` : gatewayStatus === "live" ? "ONLINE" : "STANDBY"}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setShowDiagnostics(true);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold border border-cyan-500/30"
-              >
-                HUD View
-              </button>
-            </div>
-
+        {/* Mobile Drawer Menu */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden border-t border-zinc-800 bg-[#09090b] px-4 py-4">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -463,52 +354,115 @@ export function Header() {
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center gap-2.5 p-3 rounded-xl text-xs font-medium transition-colors border",
+                      "flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors border",
                       isActive
-                        ? "bg-cyan-500/15 border-cyan-500/40 text-cyan-300 font-bold"
-                        : "bg-slate-900/60 border-white/5 text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                        ? "bg-zinc-800 border-zinc-700 text-zinc-100"
+                        : "bg-zinc-900/60 border-zinc-800/80 text-zinc-400 hover:text-zinc-100"
                     )}
                   >
-                    <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-cyan-400" : "text-slate-400")} />
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{item.name}</span>
                   </Link>
                 );
               })}
             </div>
+          </div>
+        )}
+      </header>
 
-            {/* Mobile Currency Switcher */}
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-900/90 border border-white/10 text-xs font-mono">
-              <span className="text-slate-400">CURRENCY MODE:</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCurrency("INR")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "INR"
-                      ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  ₹ INR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrency("USD")}
-                  className={cn(
-                    "px-3 py-1 rounded text-xs font-medium transition-colors",
-                    currency === "USD"
-                      ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-semibold"
-                      : "text-slate-400 hover:text-slate-200"
-                  )}
-                >
-                  $ USD
-                </button>
-              </div>
+      {/* Desktop Left Navigation Sidebar (Anthropic / OpenAI Console style) */}
+      <aside
+        aria-label="Sidebar Navigation"
+        className="hidden lg:flex lg:flex-col lg:justify-between lg:fixed lg:top-14 lg:left-0 lg:bottom-0 lg:w-56 border-r border-zinc-800 bg-[#09090b] z-30 px-3 py-4 overflow-y-auto"
+      >
+        <nav role="navigation" aria-label="Main Navigation" className="space-y-5">
+          <div className="space-y-1">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              Platform
             </div>
+            {navItems.slice(1, 5).map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors",
+                    isActive
+                      ? "bg-zinc-800/90 text-zinc-50"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900"
+                  )}
+                >
+                  <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-amber-400" : "text-zinc-500")} />
+                  <span>{item.name}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              Operations
+            </div>
+            {navItems.slice(5).map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors",
+                    isActive
+                      ? "bg-zinc-800/90 text-zinc-50"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900"
+                  )}
+                >
+                  <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-amber-400" : "text-zinc-500")} />
+                  <span>{item.name}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              Guide
+            </div>
+            {navItems.slice(0, 1).map((item) => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors",
+                    isActive
+                      ? "bg-zinc-800/90 text-zinc-50"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900"
+                  )}
+                >
+                  <Icon className={cn("w-4 h-4 shrink-0", isActive ? "text-amber-400" : "text-zinc-500")} />
+                  <span>{item.name}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="pt-4 mt-4 border-t border-zinc-800/80 px-2.5 space-y-1.5 text-[11px] font-mono text-zinc-500">
+          <div className="flex items-center justify-between">
+            <span>Cluster Epoch</span>
+            <span className="text-zinc-300">#{epoch ?? "—"}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Control Plane</span>
+            <span className="text-zinc-300">v1.0.0</span>
           </div>
         </div>
-      )}
+      </aside>
 
       {/* Global Infrastructure Diagnostics & Topology Modal */}
       {showDiagnostics && (
@@ -527,7 +481,7 @@ export function Header() {
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-slate-900/80">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
                   <Server className="w-5 h-5" />
                 </div>
                 <div>
@@ -542,7 +496,7 @@ export function Header() {
               <button
                 onClick={() => setShowDiagnostics(false)}
                 aria-label="Close diagnostics dialog"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -564,7 +518,7 @@ export function Header() {
                   type="button"
                   onClick={runDiagnosticsProbe}
                   disabled={isProbing}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-semibold transition-all disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold transition-all disabled:opacity-50"
                 >
                   <RefreshCw className={cn("w-3.5 h-3.5", isProbing && "animate-spin")} />
                   <span>{isProbing ? "Probing..." : "Run Active Probe"}</span>
@@ -572,7 +526,7 @@ export function Header() {
               </div>
 
               {probeResult && (
-                <div className="p-3 rounded-xl bg-slate-900 border border-cyan-500/40 text-cyan-300 text-[11px]">
+                <div className="p-3 rounded-xl bg-zinc-900 border border-amber-500/40 text-amber-300 text-[11px]">
                   {probeResult}
                 </div>
               )}
@@ -629,7 +583,7 @@ export function Header() {
               <div className="p-4 rounded-xl bg-slate-900/50 border border-white/10 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-white font-semibold flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-cyan-400" />
+                    <Lock className="w-3.5 h-3.5 text-amber-400" />
                     Zero-Trust Cryptographic Envelope
                   </span>
                   <span className="text-emerald-400 font-bold">AES-256-GCM AEAD</span>
@@ -665,7 +619,7 @@ export function Header() {
           <div className="relative w-full max-w-md rounded-2xl bg-slate-950 border border-white/10 p-6 space-y-4 shadow-2xl font-sans">
             <div className="flex items-center justify-between">
               <h2 id="byok-modal-title" className="text-base font-bold text-white flex items-center gap-2">
-                <KeyIcon className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+                <KeyIcon className="w-4 h-4 text-amber-400" aria-hidden="true" />
                 BYOK (Bring Your Own Key) Session
               </h2>
               <button
@@ -692,7 +646,7 @@ export function Header() {
                 value={tempKey}
                 onChange={(e) => setTempKey(e.target.value)}
                 placeholder="sb_live_..."
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-white placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
 
@@ -718,7 +672,7 @@ export function Header() {
                   }
                   setShowByokModal(false);
                 }}
-                className="px-4 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 text-xs font-mono font-semibold"
+                className="px-4 py-1.5 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-mono font-semibold"
               >
                 Save Key
               </button>
@@ -726,6 +680,6 @@ export function Header() {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }

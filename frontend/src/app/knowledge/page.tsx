@@ -498,7 +498,7 @@ export default function KnowledgePage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-cyan-400" />
+                <Sliders className="w-4 h-4 text-amber-400" />
                 <span>Interactive Conformal Semantic Guardrail Workbench</span>
               </CardTitle>
               <CardDescription>
@@ -545,7 +545,7 @@ export default function KnowledgePage() {
                 rows={2}
                 value={simQueryA}
                 onChange={(e) => setSimQueryA(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
               />
             </div>
             <div className="space-y-1">
@@ -555,7 +555,7 @@ export default function KnowledgePage() {
                 rows={2}
                 value={simQueryB}
                 onChange={(e) => setSimQueryB(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
               />
             </div>
           </div>
@@ -564,7 +564,7 @@ export default function KnowledgePage() {
             <div className="flex items-center gap-4 text-xs font-mono">
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-400">Cosine:</span>
-                <span className="text-cyan-300 font-bold">{simResult.cosine.toFixed(3)}</span>
+                <span className="text-amber-300 font-bold">{simResult.cosine.toFixed(3)}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-400">Negation:</span>
@@ -599,7 +599,7 @@ export default function KnowledgePage() {
             <button
               type="button"
               onClick={handleEvaluateSim}
-              className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-mono text-xs font-semibold shadow-lg shadow-cyan-900/30 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
             >
               Evaluate Similarity &amp; Guardrails
             </button>
@@ -612,7 +612,7 @@ export default function KnowledgePage() {
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <CardTitle className="text-base flex items-center gap-2">
-              <GitFork className="w-4 h-4 text-cyan-400" />
+              <GitFork className="w-4 h-4 text-amber-400" />
               <span>Real-Time Causal (RTC) Graph Cache &amp; SIMD Lineage Engine</span>
             </CardTitle>
             <div className="flex items-center gap-2">
@@ -629,13 +629,13 @@ export default function KnowledgePage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-1">
               <div className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5 text-cyan-400" />
+                <Database className="w-3.5 h-3.5 text-amber-400" />
                 <span>GRAPH NODES</span>
               </div>
               <div className="text-xl font-bold font-mono text-white">
                 {graphStats.node_count}
               </div>
-              <div className="text-[10px] font-mono text-cyan-300">Active Entities</div>
+              <div className="text-[10px] font-mono text-amber-300">Active Entities</div>
             </div>
 
             <div className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-1">
@@ -677,7 +677,7 @@ export default function KnowledgePage() {
             {/* Left: Lineage Inspector */}
             <div className="p-4 rounded-xl bg-slate-900/80 border border-white/10 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-cyan-400 flex items-center gap-1.5">
+                <span className="text-xs font-mono font-bold text-amber-400 flex items-center gap-1.5">
                   <Search className="w-3.5 h-3.5" />
                   <span>INSPECT CACHE LINEAGE</span>
                 </span>
@@ -690,19 +690,19 @@ export default function KnowledgePage() {
                   value={graphLookupKey}
                   onChange={(e) => setGraphLookupKey(e.target.value)}
                   placeholder="Enter Cache Key or Hash..."
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                  className="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                 />
                 <button
                   type="button"
                   onClick={handleInspectLineage}
-                  className="px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-mono text-xs font-semibold cursor-pointer transition-colors"
+                  className="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold cursor-pointer transition-colors"
                 >
                   Inspect
                 </button>
               </div>
 
               {graphLineageResult && (
-                <div className="p-3 rounded-lg bg-slate-950 border border-cyan-500/30 font-mono text-[11px] space-y-1.5">
+                <div className="p-3 rounded-lg bg-slate-950 border border-amber-500/30 font-mono text-[11px] space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Residency:</span>
                     <Badge variant={graphLineageResult.is_cached ? "cyan" : "outline"}>
@@ -713,7 +713,7 @@ export default function KnowledgePage() {
                   <div className="space-y-1 max-h-24 overflow-y-auto">
                     {graphLineageResult.upstream_source_ids.length > 0 ? (
                       graphLineageResult.upstream_source_ids.map((id, idx) => (
-                        <div key={idx} className="p-1 rounded bg-slate-900 text-cyan-300 text-[10px] truncate">
+                        <div key={idx} className="p-1 rounded bg-slate-900 text-amber-300 text-[10px] truncate">
                           {id}
                         </div>
                       ))
@@ -770,7 +770,7 @@ export default function KnowledgePage() {
         <div className="lg:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
-              <Database className="w-4 h-4 text-cyan-400" />
+              <Database className="w-4 h-4 text-amber-400" />
               <span>Registered Knowledge Documents & APIs</span>
             </h2>
             <span className="text-xs font-mono text-slate-400">
@@ -787,12 +787,12 @@ export default function KnowledgePage() {
                   onClick={() => setSelectedSourceId(src.id)}
                   className={`p-4 rounded-xl border transition-all cursor-pointer backdrop-blur-xl ${
                     isSelected
-                      ? "border-cyan-500 bg-slate-900/90 shadow-glow"
+                      ? "border-amber-500 bg-slate-900/90 shadow-glow"
                       : "border-white/[0.08] bg-slate-950/70 hover:border-white/20"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono text-cyan-400 font-bold">
+                    <span className="text-xs font-mono text-amber-400 font-bold">
                       {src.id}
                     </span>
                     <Badge variant="cyan">EPOCH #{src.epoch}</Badge>
@@ -802,7 +802,7 @@ export default function KnowledgePage() {
                   </h3>
                   <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-mono text-slate-400">
                     <span>Version: <strong className="text-white">{src.version}</strong></span>
-                    <span>Dependent Caches: <strong className="text-cyan-300">{src.dependentEntries}</strong></span>
+                    <span>Dependent Caches: <strong className="text-amber-300">{src.dependentEntries}</strong></span>
                     <span>Updated: {src.lastUpdated}</span>
                   </div>
                 </div>
@@ -816,7 +816,7 @@ export default function KnowledgePage() {
           <Card glow="cyan">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <RefreshCw className="w-4 h-4 text-cyan-400" />
+                <RefreshCw className="w-4 h-4 text-amber-400" />
                 <span>Transactional Outbox Invalidation</span>
               </CardTitle>
               <CardDescription>
@@ -838,7 +838,7 @@ export default function KnowledgePage() {
                   type="text"
                   value={newVersion}
                   onChange={(e) => setNewVersion(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-cyan-300 focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-amber-300 focus:border-amber-500"
                 />
               </div>
 
@@ -862,7 +862,7 @@ export default function KnowledgePage() {
                   <div className="space-y-1 text-slate-300 text-[11px] pt-1">
                     <div>• Purged Exact Entries (DragonflyDB): <strong className="text-white">{invalidationReport.evictedCaches}</strong></div>
                     <div>• Purged Vector Points (Qdrant HNSW): <strong className="text-white">{invalidationReport.evictedVectors}</strong></div>
-                    <div>• Advanced Monotonic Epoch: <strong className="text-cyan-300">#{invalidationReport.newEpoch}</strong></div>
+                    <div>• Advanced Monotonic Epoch: <strong className="text-amber-300">#{invalidationReport.newEpoch}</strong></div>
                     <div>• Pipeline Invalidation Latency: <strong className="text-emerald-300">{invalidationReport.latencyMs} ms</strong></div>
                   </div>
                 </div>
@@ -900,7 +900,7 @@ export default function KnowledgePage() {
             <div className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-1">
               <div className="text-[11px] font-mono text-slate-400">DIRECTED EDGES</div>
               <div className="text-xl font-bold font-mono text-white">{graphTopology.total_edges}</div>
-              <div className="text-[10px] font-mono text-cyan-300">Causal Relations</div>
+              <div className="text-[10px] font-mono text-amber-300">Causal Relations</div>
             </div>
             <div className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-1">
               <div className="text-[11px] font-mono text-slate-400">FILES &amp; SCHEMAS</div>
@@ -931,7 +931,7 @@ export default function KnowledgePage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono text-slate-400">MAX HOPS:</span>
-                <span className="text-xs font-mono font-bold text-cyan-400">{blastMaxDepth}</span>
+                <span className="text-xs font-mono font-bold text-amber-400">{blastMaxDepth}</span>
               </div>
             </div>
 
@@ -1026,7 +1026,7 @@ export default function KnowledgePage() {
                   <div>• Purged L1 Caches: <strong className="text-white">{causalInvResult.evicted_cache_count}</strong></div>
                   <div>• Affected Nodes: <strong className="text-white">{causalInvResult.total_affected_nodes}</strong></div>
                   <div>• Avoided Compute: <strong className="text-emerald-400">{causalInvResult.avoided_inr}</strong></div>
-                  <div>• Pipeline Latency: <strong className="text-cyan-300">{causalInvResult.latency_ms} ms</strong></div>
+                  <div>• Pipeline Latency: <strong className="text-amber-300">{causalInvResult.latency_ms} ms</strong></div>
                 </div>
               </div>
             )}
@@ -1109,7 +1109,7 @@ export default function KnowledgePage() {
             </div>
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-white/5 space-y-0.5">
               <span className="text-slate-400 text-[10px]">GST SAC CLASSIFICATION</span>
-              <div className="text-cyan-300 font-bold">SAC 998313 (18% Statutory Rate)</div>
+              <div className="text-amber-300 font-bold">SAC 998313 (18% Statutory Rate)</div>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-900/60 border border-white/5 space-y-0.5">
               <span className="text-slate-400 text-[10px]">CERT-IN MANDATORY REPORTING</span>

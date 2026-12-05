@@ -38,6 +38,9 @@ HMAC_SECRET="dist-test-learning-hmac-secret-32-bytes"
 ATTESTATION_SEED="1111111111111111111111111111111111111111111111111111111111111111"
 SOURCE_ID="aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
 PROMPT="Distributed invalidation acceptance probe: summarize the Q3 ledger."
+# Deliberately different text from PROMPT: the calibration below warms the cache,
+# and the finops race must stay an origin miss so it can settle real spend.
+PROBE_PROMPT="Distributed spend calibration probe: summarize the Q3 ledger."
 TENANT="tenant-alpha"
 APP="app-dist-test"
 MODEL="gpt-4o"
@@ -390,8 +393,54 @@ qdrant_count() {
 
 if [ "${MODE}" = "finops" ]; then
     echo "=== 4/6: seed a durable cluster-wide spend ceiling ==="
+    # The gateway pre-authorizes the worst-case completion cost, not the prompt's
+    # own token count, so one reservation costs far more than the prompt looks.
+    # A ceiling under one estimate throttles both racers; one over two admits both.
+    # A pinned 100 micro-units used to encode this and silently stopped matching
+    # model pricing, throttling both replicas. Find the exact size instead, using
+    # only the gateway's own admission decision, so no pricing constant is copied
+    # here and a pricing change cannot break this gate.
+    probe_prompt_json() {
+        cat <<JSON
+{"tenant_id":"${TENANT}","application_id":"${APP}","model":"${MODEL}","prompt":"${PROBE_PROMPT}"}
+JSON
+    }
+    clear_spend_rows() {
+        psql_scalar "DELETE FROM spend_ledger_entries WHERE tenant_id='${TENANT}';" >/dev/null 2>&1 || true
+        psql_scalar "DELETE FROM spend_reservations WHERE tenant_id='${TENANT}';" >/dev/null 2>&1 || true
+    }
+    probe_ceiling() {
+        local micro="$1"
+        psql_scalar "INSERT INTO spend_tenant_ceilings (tenant_id, ceiling_usd, ceiling_micro_units, updated_at)
+                     VALUES ('${TENANT}', ${micro}::BIGINT / 1000000.0, ${micro}::BIGINT, NOW())
+                     ON CONFLICT (tenant_id) DO UPDATE
+                     SET ceiling_usd = EXCLUDED.ceiling_usd, ceiling_micro_units = EXCLUDED.ceiling_micro_units, updated_at = NOW();" \
+            >/dev/null || fail "failed to seed a probe spend ceiling"
+        curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "x-api-key: ${ADMIN_KEY}" -H "content-type: application/json" \
+            --data "$(probe_prompt_json)" \
+            "http://127.0.0.1:${A_PORT}/v1/requests"
+    }
+    # Admission is monotone in the ceiling, so bisect for the smallest one that
+    # still admits a single request: that value is exactly one reservation.
+    CEILING_MICRO=""
+    LO=1
+    HI=1000000
+    while [ "${LO}" -le "${HI}" ]; do
+        MID=$(((LO + HI) / 2))
+        if [ "$(probe_ceiling "${MID}")" = "200" ]; then
+            CEILING_MICRO="${MID}"
+            HI=$((MID - 1))
+            clear_spend_rows
+        else
+            LO=$((MID + 1))
+        fi
+    done
+    [ -n "${CEILING_MICRO}" ] || fail "no ceiling up to 1000000 micro-units admits one request"
+    CEILING_USD="$(python -c "print(${CEILING_MICRO} / 1000000)")"
+    echo "one reservation is pre-authorized at ${CEILING_MICRO} micro-units; seeding that exact ceiling"
     psql_scalar "INSERT INTO spend_tenant_ceilings (tenant_id, ceiling_usd, ceiling_micro_units, updated_at)
-                 VALUES ('${TENANT}', 0.0001, 100, NOW())
+                 VALUES ('${TENANT}', ${CEILING_USD}, ${CEILING_MICRO}, NOW())
                  ON CONFLICT (tenant_id) DO UPDATE
                  SET ceiling_usd = EXCLUDED.ceiling_usd, ceiling_micro_units = EXCLUDED.ceiling_micro_units, updated_at = NOW();" \
         >/dev/null || fail "failed to seed the durable spend ceiling"

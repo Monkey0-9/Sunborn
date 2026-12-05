@@ -52,7 +52,7 @@ askSunborn("Summarize Q3 operating margins.");`,
     id: "react",
     name: "React / Next.js",
     badge: "React 19 / Hooks",
-    badgeColor: "bg-cyan-500/10 text-cyan-300 border-cyan-500/20",
+    badgeColor: "bg-amber-500/10 text-amber-300 border-amber-500/20",
     filename: "useSunbornQuery.ts",
     description: "Type-safe React custom hook with automatic deduplication and cache telemetry.",
     code: `import { useState, useCallback } from "react";
@@ -254,7 +254,7 @@ export function FrameworkIntegrations() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <Code2 className="w-5 h-5 text-cyan-400" aria-hidden="true" />
+            <Code2 className="w-5 h-5 text-amber-400" aria-hidden="true" />
             <h2 className="text-lg font-bold text-white tracking-tight">
               Multi-Framework Client Integration Suite
             </h2>
@@ -265,8 +265,8 @@ export function FrameworkIntegrations() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-xs font-mono text-cyan-300">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-950/60 border border-amber-500/30 text-xs font-mono text-amber-300">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             Zero-Config Wire Parity
           </span>
         </div>
@@ -293,7 +293,7 @@ export function FrameworkIntegrations() {
               onKeyDown={(e) => handleKeyDown(e, idx)}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors ${
                 isSelected
-                  ? "bg-cyan-500/20 text-white border border-cyan-500/30 font-semibold"
+                  ? "bg-amber-500/20 text-white border border-amber-500/30 font-semibold"
                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
               }`}
             >
@@ -356,7 +356,7 @@ export function FrameworkIntegrations() {
       {/* Wire Invariant Badges */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
         <div className="p-3 rounded-lg bg-slate-950/40 border border-white/5 flex items-start gap-2.5">
-          <Terminal className="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" aria-hidden="true" />
+          <Terminal className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" aria-hidden="true" />
           <div className="text-xs">
             <div className="font-semibold text-white">Zero Client Changes</div>
             <div className="text-slate-400 text-[11px] mt-0.5">

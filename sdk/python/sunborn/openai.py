@@ -957,8 +957,9 @@ class OpenAI:
             req = urllib.request.Request(url, data=body, headers=headers, method=method)
             try:
                 with (
+                    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                     urllib.request.urlopen(req, timeout=self.timeout) as response
-                ):  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+                ):
                     resp_bytes = response.read()
                     return _fast_loads(resp_bytes)
             except urllib.error.HTTPError as err:
@@ -987,9 +988,9 @@ class OpenAI:
         req = urllib.request.Request(url, data=body, headers=stream_headers, method="POST")
 
         try:
-            response = urllib.request.urlopen(
+            response = urllib.request.urlopen(  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 req, timeout=self.timeout
-            )  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            )
         except urllib.error.HTTPError as err:
             self._parse_error(err)
         except urllib.error.URLError as err:

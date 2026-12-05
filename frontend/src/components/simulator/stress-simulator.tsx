@@ -46,7 +46,7 @@ const SUBSYSTEM_FLEET_DATA: SubsystemFleetInfo[] = [
     targetGate: "Axum HTTP reverse proxy, OpenAI & Anthropic wire parity, 10-D canonicalizer",
     keyDeliverable: "/v1/chat/completions & /v1/messages zero-code migration wire compatibility",
     status: "Verified",
-    accentColor: "from-cyan-500 to-blue-500",
+    accentColor: "from-amber-500 to-amber-500",
   },
   {
     id: "subsystem-2",
@@ -56,7 +56,7 @@ const SUBSYSTEM_FLEET_DATA: SubsystemFleetInfo[] = [
     targetGate: "FinOps-GDSF in-memory tier, DragonflyDB / Redis client, cost-aware eviction",
     keyDeliverable: "Byte-bounded in-memory tiering with zero GC pauses and sub-0.5ms exact lookup",
     status: "Verified",
-    accentColor: "from-blue-500 to-indigo-500",
+    accentColor: "from-amber-500 to-zinc-500",
   },
   {
     id: "subsystem-3",
@@ -66,7 +66,7 @@ const SUBSYSTEM_FLEET_DATA: SubsystemFleetInfo[] = [
     targetGate: "Conformal risk control (threshold calibrated per policy), structural AST guardrails, Qdrant HNSW",
     keyDeliverable: "Task-stratified conformal calibration with measured, dataset-scoped error bounds",
     status: "Verified",
-    accentColor: "from-indigo-500 to-violet-500",
+    accentColor: "from-zinc-500 to-violet-500",
   },
   {
     id: "subsystem-4",
@@ -215,53 +215,44 @@ export function PlanetScaleStressSimulator() {
   return (
     <div className="space-y-8">
       {/* Persistent Illustrative Simulation Disclaimer (UX-001) */}
-      <div className="rounded-xl border border-blue-500/30 bg-blue-950/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-blue-200">
+      <div className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200">
         <div className="flex items-center gap-3">
           <span className="relative flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500"></span>
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
           </span>
           <p>
             <strong>Illustrative Architectural Simulation:</strong> No network traffic is sent and no cluster infrastructure is modified. Calculations reflect client-side mathematical models.
           </p>
         </div>
-        <Badge variant="outline" className="font-mono text-[10px] text-blue-300 border-blue-500/40 shrink-0 self-start sm:self-auto">
+        <Badge variant="outline" className="font-mono text-[10px] text-amber-300 border-amber-500/40 shrink-0 self-start sm:self-auto">
           CLIENT-SIDE MATH PROJECTION
         </Badge>
       </div>
 
       {/* Header Banner */}
-      <div className="rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950/40 p-6 sm:p-8 backdrop-blur-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-
+      <div className="rounded-xl border border-zinc-800 bg-[#111114] p-6 relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-3 max-w-3xl">
+          <div className="space-y-2.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
-              <Badge variant="cyan" dot>
-                ARCHITECTURAL CAPACITY MODEL
+              <Badge variant="outline" dot>
+                CAPACITY MODEL
               </Badge>
-              <span className="text-xs font-mono text-cyan-300">
-                Notional Architecture Profile
-              </span>
-              <span className="text-slate-400">·</span>
-              <span className="text-xs font-mono text-slate-400">
-                8 Distributed Subsystems
+              <span className="text-xs font-mono text-zinc-400">
+                8 Subsystems · Client-side projection
               </span>
             </div>
 
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Cluster Sizing & High-Throughput Capacity Modeler
+            <h2 className="text-xl sm:text-2xl font-semibold text-zinc-100 tracking-tight">
+              Cluster Sizing &amp; Throughput Modeler
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Model hypothetical throughput and latency under high cluster load (up to{" "}
-              <strong className="text-cyan-300">1,000,000+ req/s</strong> across multi-region Kubernetes deployments).
-              Observe direct comparative behavior between the Baseline single-node reference engine{" "}
-              <code className="text-xs bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">b053a5b</code> and the{" "}
-              <strong className="text-emerald-400">Hardened Multi-Tier Distributed Architecture</strong>.
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Model hypothetical throughput and latency under cluster load across multi-region deployments, comparing the single-node baseline{" "}
+              <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">b053a5b</code> against the multi-tier distributed architecture.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
             <button
               onClick={() => {
                 setIngestionReqs(500000);
@@ -270,7 +261,7 @@ export function PlanetScaleStressSimulator() {
                 setMultiRegions(3);
                 setBurstMultiplier(1.0);
               }}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-slate-900/80 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-mono font-medium transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white hover:border-zinc-700 text-xs font-medium whitespace-nowrap transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Defaults</span>
@@ -279,10 +270,10 @@ export function PlanetScaleStressSimulator() {
             <button
               onClick={() => setIsStressRunning(true)}
               disabled={isStressRunning}
-              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs font-bold transition-all shadow-lg ${
+              className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 isStressRunning
-                  ? "bg-rose-500/20 border border-rose-500/50 text-rose-300 animate-pulse"
-                  : "bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-cyan-500/20"
+                  ? "bg-red-500/15 border border-red-500/40 text-red-300"
+                  : "bg-zinc-100 hover:bg-white text-zinc-950"
               }`}
             >
               {isStressRunning ? (
@@ -306,12 +297,12 @@ export function PlanetScaleStressSimulator() {
         <CardHeader className="pb-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <Sliders className="w-4 h-4 text-cyan-400" />
+              <Sliders className="w-4 h-4 text-amber-400" />
               <CardTitle className="text-base font-bold text-white">
                 Live Planet-Scale Stress Parameters
               </CardTitle>
             </div>
-            <span className="text-xs font-mono text-cyan-400">
+            <span className="text-xs font-mono text-amber-400">
               Current Load: {formatNumber(effectiveReqs)} req/s
             </span>
           </div>
@@ -322,7 +313,7 @@ export function PlanetScaleStressSimulator() {
             <div className="space-y-2">
               <div className="flex justify-between items-center text-xs font-mono">
                 <span className="text-slate-400">Ingress Throughput</span>
-                <span className="text-cyan-300 font-bold">
+                <span className="text-amber-300 font-bold">
                   {formatNumber(ingestionReqs)} req/s
                 </span>
               </div>
@@ -334,7 +325,7 @@ export function PlanetScaleStressSimulator() {
                 step={10000}
                 value={ingestionReqs}
                 onChange={(e) => setIngestionReqs(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-400"
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-400">
                 <span>10k</span>
@@ -347,7 +338,7 @@ export function PlanetScaleStressSimulator() {
             <div className="space-y-2">
               <div className="flex justify-between items-center text-xs font-mono">
                 <span className="text-slate-400">Cache Miss Rate</span>
-                <span className="text-indigo-300 font-bold">{cacheMissRate}%</span>
+                <span className="text-zinc-300 font-bold">{cacheMissRate}%</span>
               </div>
               <input
                 type="range"
@@ -357,7 +348,7 @@ export function PlanetScaleStressSimulator() {
                 step={1}
                 value={cacheMissRate}
                 onChange={(e) => setCacheMissRate(Number(e.target.value))}
-                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-400"
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-zinc-400"
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-400">
                 <span>5% (Hot)</span>
@@ -422,7 +413,7 @@ export function PlanetScaleStressSimulator() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-1">
             <h3 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-              <Gauge className="w-5 h-5 text-cyan-400" />
+              <Gauge className="w-5 h-5 text-amber-400" />
               <span>Head-to-Head Architectural Stress Behavior</span>
             </h3>
             <p className="text-xs text-slate-400 font-mono">
@@ -489,7 +480,7 @@ export function PlanetScaleStressSimulator() {
           <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-5 space-y-4 backdrop-blur-xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono text-slate-400">Postgres WAL (24hr)</span>
-              <Database className="w-4 h-4 text-cyan-400" />
+              <Database className="w-4 h-4 text-amber-400" />
             </div>
 
             <div className="space-y-3">
@@ -603,7 +594,7 @@ export function PlanetScaleStressSimulator() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-              <Boxes className="w-5 h-5 text-indigo-400" />
+              <Boxes className="w-5 h-5 text-zinc-400" />
               <span>Multi-Region Cluster Architecture: 8 Distributed Subsystems & Sizing Gates</span>
             </h3>
             <p className="text-xs text-slate-400 font-mono">
@@ -627,7 +618,7 @@ export function PlanetScaleStressSimulator() {
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono text-cyan-400 font-bold uppercase tracking-wider">
+                  <span className="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider">
                     {subsystem.testCount}
                   </span>
                   <Badge variant="emerald" className="text-[10px]">
@@ -653,7 +644,7 @@ export function PlanetScaleStressSimulator() {
               </div>
 
               <div className="pt-2 border-t border-white/5">
-                <span className="text-[10px] font-mono text-cyan-300/90 font-medium">
+                <span className="text-[10px] font-mono text-amber-300/90 font-medium">
                   Deliverable: {subsystem.keyDeliverable}
                 </span>
               </div>

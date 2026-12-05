@@ -173,7 +173,7 @@ export default function StartHerePage() {
     <div className="mx-auto max-w-4xl space-y-14 pb-10">
       {/* Hero */}
       <section className="space-y-5 pt-2">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-400">
+        <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-400">
           Start here · plain English
         </p>
         <h1 className="text-3xl font-bold leading-tight text-white sm:text-5xl">
@@ -236,7 +236,7 @@ export default function StartHerePage() {
             >
               <span
                 aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/10 font-mono text-sm font-bold text-cyan-300"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 font-mono text-sm font-bold text-amber-300"
               >
                 {number}
               </span>
@@ -287,10 +287,10 @@ export default function StartHerePage() {
         {gateway === "online" && !authenticated && (
           <div className="space-y-3 rounded-xl border border-white/10 bg-slate-950/60 p-4">
             <div className="flex gap-2 text-sm text-slate-300">
-              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" aria-hidden="true" />
+              <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
               <p>
                 Sunborn is running, but it will not answer without a key. Sign in{" "}
-                <Link href="/login" className="text-cyan-300 underline underline-offset-4">
+                <Link href="/login" className="text-amber-300 underline underline-offset-4">
                   on the login page
                 </Link>{" "}
                 or paste a development key below. The key stays in this tab&apos;s
@@ -309,13 +309,13 @@ export default function StartHerePage() {
                 value={keyDraft}
                 onChange={(event) => setKeyDraft(event.target.value)}
                 placeholder="Paste an API key"
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-900 px-4 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-900 px-4 py-2.5 font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
               <button
                 type="button"
                 onClick={verifyKey}
                 disabled={!keyDraft.trim() || keyState === "checking"}
-                className="rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2.5 text-sm font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 {keyState === "checking" ? "Checking…" : "Use this key"}
               </button>
@@ -342,7 +342,7 @@ export default function StartHerePage() {
             rows={3}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            className="w-full resize-y rounded-xl border border-white/15 bg-slate-900 px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+            className="w-full resize-y rounded-xl border border-white/15 bg-slate-900 px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
           />
         </div>
 
@@ -356,14 +356,14 @@ export default function StartHerePage() {
               value={model}
               onChange={(event) => setModel(event.target.value)}
               spellCheck={false}
-              className="w-full rounded-xl border border-white/15 bg-slate-900 px-4 py-2.5 font-mono text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-400 sm:w-64"
+              className="w-full rounded-xl border border-white/15 bg-slate-900 px-4 py-2.5 font-mono text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400 sm:w-64"
             />
           </div>
           <button
             type="button"
             onClick={ask}
             disabled={!canAsk || !question.trim()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-6 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-6 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-amber-300 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
           >
             {busy ? (
               <>
@@ -408,7 +408,7 @@ export default function StartHerePage() {
         className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.02] p-5 sm:p-6"
       >
         <h2 id="limits" className="flex items-center gap-2 text-lg font-semibold text-white">
-          <ShieldCheck className="h-5 w-5 text-cyan-400" aria-hidden="true" />
+          <ShieldCheck className="h-5 w-5 text-amber-400" aria-hidden="true" />
           What a green check does not mean
         </h2>
         <ul className="space-y-2 text-sm leading-relaxed text-slate-300">
@@ -429,11 +429,11 @@ export default function StartHerePage() {
         </ul>
         <p className="text-sm text-slate-400">
           The full technical record lives in{" "}
-          <Link href="/security" className="text-cyan-300 underline underline-offset-4">
+          <Link href="/security" className="text-amber-300 underline underline-offset-4">
             Security
           </Link>{" "}
           and{" "}
-          <Link href="/governance" className="text-cyan-300 underline underline-offset-4">
+          <Link href="/governance" className="text-amber-300 underline underline-offset-4">
             Governance
           </Link>
           . The release state is in{" "}
@@ -489,7 +489,7 @@ function ConnectionPill({
     <button
       type="button"
       onClick={onRetry}
-      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-mono text-xs text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 font-mono text-xs text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
     >
       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
       Offline · retry
@@ -509,7 +509,7 @@ function ResultPanel({
   const reused = outcome.tone === "reused";
   const panelTone = reused
     ? "border-emerald-500/40 bg-emerald-500/5"
-    : "border-sky-500/30 bg-sky-500/5";
+    : "border-amber-500/30 bg-amber-500/5";
 
   return (
     <div className={`space-y-5 rounded-2xl border p-5 ${panelTone}`}>
@@ -517,7 +517,7 @@ function ResultPanel({
         <div className="space-y-1.5">
           <p
             className={`inline-flex items-center gap-2 text-lg font-bold ${
-              reused ? "text-emerald-300" : "text-sky-300"
+              reused ? "text-emerald-300" : "text-amber-300"
             }`}
           >
             {reused ? (
@@ -612,7 +612,7 @@ function ResultPanel({
         <button
           type="button"
           onClick={onAskAgain}
-          className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          className="self-start rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
         >
           Ask the same question again
         </button>

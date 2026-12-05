@@ -6,116 +6,96 @@
 :root {
   --background: var(--color-bg-base);
   --foreground: var(--color-text-primary);
-  --panel-bg: rgba(12, 19, 34, 0.85);
+  --panel-bg: var(--color-bg-surface);
   --panel-border: var(--color-border-subtle);
-  --panel-border-hover: rgba(0, 240, 255, 0.4);
+  --panel-border-hover: #3f3f46;
   --neon-cyan: var(--color-signal-cyan);
   --neon-emerald: var(--color-signal-emerald);
   --neon-violet: var(--color-signal-violet);
   --neon-amber: var(--color-signal-amber);
 }
 
-/* Hallmark Floor Rule 4: overflow-x: clip on both html and body */
 html,
 body {
   overflow-x: clip;
 }
 
-/* Base Body & High-Contrast Typography */
 body {
   color: var(--color-text-primary);
   background-color: var(--color-bg-base);
   font-family: var(--font-family-display);
-  letter-spacing: -0.012em;
+  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom Precision Thin Scrollbars */
+/* Precision Thin Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(7, 11, 20, 0.8);
+  background: var(--color-bg-base);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-border-muted);
+  background: var(--color-border-subtle);
   border-radius: var(--radius-full);
   transition: background-color var(--duration-fast) ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-signal-cyan);
+  background: var(--color-border-muted);
 }
 
-/* Hallmark Floor Rule 6: Instant focus indicator on all interactive elements */
 *:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-/* Enterprise Precision Panels */
 @layer components {
   .glass-panel {
-    background: linear-gradient(
-      135deg,
-      rgba(12, 19, 34, 0.82) 0%,
-      rgba(8, 12, 22, 0.92) 100%
-    );
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    background: var(--color-bg-surface);
     border: 1px solid var(--color-border-subtle);
-    box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.65), inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   }
 
-  /* Hallmark Floor Rule 2: Never transition: all */
   .glass-panel-interactive {
-    background: linear-gradient(
-      135deg,
-      rgba(12, 19, 34, 0.82) 0%,
-      rgba(8, 12, 22, 0.92) 100%
-    );
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    background: var(--color-bg-surface);
     border: 1px solid var(--color-border-subtle);
-    box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.65), inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
-    transition: transform var(--duration-normal) var(--ease-snappy),
-                border-color var(--duration-fast) ease,
-                box-shadow var(--duration-normal) ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    transition: border-color var(--duration-fast) ease,
+                background-color var(--duration-fast) ease;
   }
 
   .glass-panel-interactive:hover {
-    border-color: rgba(56, 189, 248, 0.4);
-    transform: translateY(-2px);
-    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.8), inset 0 1px 1px 0 rgba(255, 255, 255, 0.12);
+    border-color: var(--color-border-muted);
+    background: #141418;
   }
 
   .glass-glow-cyan:hover {
-    border-color: rgba(0, 240, 255, 0.35);
+    border-color: rgba(245, 158, 11, 0.45);
   }
 
   .glass-glow-emerald:hover {
-    border-color: rgba(16, 185, 129, 0.35);
+    border-color: rgba(16, 185, 129, 0.45);
   }
 
   .glass-glow-violet:hover {
-    border-color: rgba(168, 85, 247, 0.35);
+    border-color: rgba(217, 119, 6, 0.45);
   }
 
   .glass-glow-amber:hover {
-    border-color: rgba(245, 158, 11, 0.35);
+    border-color: rgba(245, 158, 11, 0.45);
   }
 
   .glass-glow-rose:hover {
-    border-color: rgba(244, 63, 94, 0.35);
+    border-color: rgba(239, 68, 68, 0.45);
   }
 
-  /* Crisp Solid Technical Typography */
   .text-gradient-cyan {
-    color: #38bdf8;
+    color: #f59e0b;
   }
 
   .text-gradient-emerald {
@@ -123,7 +103,7 @@ body {
   }
 
   .text-gradient-violet {
-    color: #c084fc;
+    color: #fbbf24;
   }
 
   .text-gradient-solar {
@@ -131,12 +111,11 @@ body {
   }
 }
 
-/* Aerospace Technical Grid */
 .bg-aerospace-grid {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
 }
 
 @media (prefers-reduced-motion: reduce) {

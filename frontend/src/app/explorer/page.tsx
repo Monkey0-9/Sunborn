@@ -199,7 +199,7 @@ export default function ExplorerPage() {
           <Card glow="cyan">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-cyan-400" />
+                <Sliders className="w-4 h-4 text-amber-400" />
                 <span>10-D Request Envelope</span>
               </CardTitle>
               <CardDescription>
@@ -216,7 +216,7 @@ export default function ExplorerPage() {
                     type="text"
                     value={tenantId}
                     onChange={(e) => setTenantId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                   />
                 </div>
                 <div className="space-y-1">
@@ -226,7 +226,7 @@ export default function ExplorerPage() {
                     type="text"
                     value={appId}
                     onChange={(e) => setAppId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -238,7 +238,7 @@ export default function ExplorerPage() {
                     id="explorer-model"
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-cyan-300 focus:border-cyan-500 cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-amber-300 focus:border-amber-500 cursor-pointer"
                   >
                     <option value="gpt-4o">gpt-4o</option>
                     <option value="claude-3-5-sonnet">claude-3-5-sonnet</option>
@@ -248,7 +248,7 @@ export default function ExplorerPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-mono text-slate-400">TEMPERATURE</label>
-                    <span className="text-xs font-mono text-cyan-400">{temperature.toFixed(2)}</span>
+                    <span className="text-xs font-mono text-amber-400">{temperature.toFixed(2)}</span>
                   </div>
                   <input
                     type="range"
@@ -258,7 +258,7 @@ export default function ExplorerPage() {
                     step="0.05"
                     value={temperature}
                     onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                    className="w-full accent-cyan-400 cursor-pointer mt-2"
+                    className="w-full accent-amber-400 cursor-pointer mt-2"
                   />
                 </div>
               </div>
@@ -270,7 +270,7 @@ export default function ExplorerPage() {
                   rows={2}
                   value={systemPrompt}
                   onChange={(e) => setSystemPrompt(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-slate-300 focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-slate-300 focus:border-amber-500"
                 />
               </div>
 
@@ -285,7 +285,7 @@ export default function ExplorerPage() {
                           "What are the architectural guarantees of Sunborn's non-accelerator authority?"
                         )
                       }
-                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-colors cursor-pointer"
+                      className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
                     >
                       Consensus
                     </button>
@@ -340,7 +340,7 @@ export default function ExplorerPage() {
                   rows={3}
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                 />
               </div>
 
@@ -350,7 +350,7 @@ export default function ExplorerPage() {
                     type="checkbox"
                     checked={includeTools}
                     onChange={(e) => setIncludeTools(e.target.checked)}
-                    className="accent-cyan-400 rounded"
+                    className="accent-amber-400 rounded"
                   />
                   <span>Inject deterministic tool schemas</span>
                 </label>
@@ -403,7 +403,7 @@ export default function ExplorerPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-3 rounded-xl bg-slate-900/90 border border-white/10">
                     <span className="text-[10px] font-mono text-slate-400">EXECUTION TIER</span>
-                    <div className="text-xs font-mono font-bold text-cyan-300 mt-1 truncate">
+                    <div className="text-xs font-mono font-bold text-amber-300 mt-1 truncate">
                       {responseTrace.tier.split("(")[0]}
                     </div>
                   </div>
@@ -436,9 +436,9 @@ export default function ExplorerPage() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-mono">
                     <span className="text-slate-400">DETERMINISTIC 10-D IDENTITY HASH (BLAKE3)</span>
-                    <span className="text-cyan-400">COLLISION PROBABILITY: &lt; 10⁻⁵⁰</span>
+                    <span className="text-amber-400">COLLISION PROBABILITY: &lt; 10⁻⁵⁰</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-900 border border-white/10 font-mono text-xs text-cyan-300 break-all select-all">
+                  <div className="p-3 rounded-xl bg-slate-900 border border-white/10 font-mono text-xs text-amber-300 break-all select-all">
                     {responseTrace.cacheKey}
                   </div>
                 </div>
@@ -447,7 +447,7 @@ export default function ExplorerPage() {
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-white/10 space-y-3 font-mono text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400 font-semibold flex items-center gap-2">
-                      <Zap className="w-4 h-4 text-cyan-400" />
+                      <Zap className="w-4 h-4 text-amber-400" />
                       LATENCY ARBITRAGE (ORIGIN VS SUNBORN CACHE)
                     </span>
                     <span className="text-emerald-400 font-bold">
@@ -474,7 +474,7 @@ export default function ExplorerPage() {
                     </div>
                     <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-500"
                         style={{
                           width: responseTrace.cached
                             ? `${Math.max(2, Math.min(100, (responseTrace.latencyUs / 850000) * 100))}%`
@@ -493,7 +493,7 @@ export default function ExplorerPage() {
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="text-cyan-400 hover:text-cyan-300 transition-colors flex items-center gap-1 text-[11px]"
+                        className="text-amber-400 hover:text-amber-300 transition-colors flex items-center gap-1 text-[11px]"
                       >
                         {copied ? "✓ Copied to clipboard" : "Copy Payload"}
                       </button>
@@ -543,7 +543,7 @@ export default function ExplorerPage() {
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-cyan-400" />
+              <Layers className="w-4 h-4 text-amber-400" />
               <CardTitle className="text-base font-bold text-white">
                 Multi-Tier Active Cache Directory & Cryptographic Inspector
               </CardTitle>
@@ -580,7 +580,7 @@ export default function ExplorerPage() {
               <tbody className="divide-y divide-white/5">
                 {activeCacheEntries.map((e) => (
                   <tr key={e.key} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-4 py-3 text-cyan-300 font-bold max-w-[280px] truncate">
+                    <td className="px-4 py-3 text-amber-300 font-bold max-w-[280px] truncate">
                       {e.key}
                     </td>
                     <td className="px-4 py-3 text-white">{e.model}</td>
@@ -597,7 +597,7 @@ export default function ExplorerPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedEnvelope(e)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 text-[10px] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-[10px] transition-colors cursor-pointer"
                         >
                           <Eye className="w-3 h-3" />
                           <span>Inspect</span>
@@ -623,7 +623,7 @@ export default function ExplorerPage() {
             <div className="p-4 rounded-xl bg-slate-900 border border-white/10 space-y-3 font-mono text-xs">
               <div className="flex items-center justify-between border-b border-white/5 pb-2">
                 <span className="font-bold text-white flex items-center gap-2">
-                  <Lock className="w-3.5 h-3.5 text-cyan-400" />
+                  <Lock className="w-3.5 h-3.5 text-amber-400" />
                   AUTHENTICATED ENCRYPTED ENVELOPE (AES-256-GCM)
                 </span>
                 <button
@@ -638,7 +638,7 @@ export default function ExplorerPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
                 <div>
                   <span className="text-slate-400">Initialization Vector (Nonce):</span>
-                  <div className="p-1.5 rounded bg-slate-950 text-cyan-300 font-mono mt-0.5 select-all">
+                  <div className="p-1.5 rounded bg-slate-950 text-amber-300 font-mono mt-0.5 select-all">
                     {selectedEnvelope.nonce}
                   </div>
                 </div>

@@ -125,7 +125,7 @@ export function ClusterMeshStatus() {
             </span>
           )}
           {nodesActive <= 1 ? (
-            <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-semibold">
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
               Single-Node
             </span>
           ) : (
@@ -148,7 +148,7 @@ export function ClusterMeshStatus() {
             <div>
               <div className="flex items-center justify-between text-[11px] mb-1 gap-2">
                 <span className="font-semibold text-white truncate">{node.region}</span>
-                <span className="font-mono text-[9px] px-1.5 py-0.5 rounded font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                <span className="font-mono text-[9px] px-1.5 py-0.5 rounded font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   {node.status}
                 </span>
               </div>

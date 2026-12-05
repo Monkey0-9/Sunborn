@@ -11,14 +11,13 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          "relative rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#0c1328]/80 via-[#070b18]/90 to-[#030612]/95 p-6 backdrop-blur-2xl shadow-glass transition-all duration-300 overflow-hidden",
-          "before:absolute before:inset-0 before:rounded-2xl sm:before:rounded-3xl before:bg-gradient-to-b before:from-white/[0.06] before:to-transparent before:pointer-events-none",
-          glow === "cyan" && "hover:border-cyan-500/40 hover:shadow-glow",
-          glow === "violet" && "hover:border-violet-500/40 hover:shadow-glow-violet",
-          glow === "emerald" && "hover:border-emerald-500/40 hover:shadow-glow-emerald",
-          glow === "amber" && "hover:border-amber-500/40 hover:shadow-glow-amber",
-          glow === "rose" && "hover:border-rose-500/40 hover:shadow-glow-rose",
-          glow === "none" && "hover:border-white/[0.18]",
+          "relative rounded-xl border border-zinc-800 bg-[#111114] p-5 transition-colors duration-150 overflow-hidden",
+          glow === "cyan" && "hover:border-amber-500/40",
+          glow === "violet" && "hover:border-zinc-600",
+          glow === "emerald" && "hover:border-emerald-500/40",
+          glow === "amber" && "hover:border-amber-500/40",
+          glow === "rose" && "hover:border-red-500/40",
+          glow === "none" && "hover:border-zinc-700",
           className
         )}
         {...props}
@@ -32,7 +31,7 @@ Card.displayName = "Card";
 
 export const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn("flex flex-col space-y-1.5 pb-4", className)} {...props} />
+    <div ref={ref} className={cn("flex flex-col space-y-1.5 pb-3", className)} {...props} />
   )
 );
 CardHeader.displayName = "CardHeader";
@@ -41,7 +40,7 @@ export const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttribut
   ({ className, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn("text-base sm:text-lg font-bold leading-none tracking-tight text-white font-sans", className)}
+      className={cn("text-base font-semibold leading-snug tracking-tight text-zinc-100 font-sans", className)}
       {...props}
     />
   )
@@ -50,7 +49,7 @@ CardTitle.displayName = "CardTitle";
 
 export const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
   ({ className, ...props }, ref) => (
-    <p ref={ref} className={cn("text-xs text-slate-400 font-mono tracking-tight", className)} {...props} />
+    <p ref={ref} className={cn("text-xs text-zinc-400 font-mono tracking-tight", className)} {...props} />
   )
 );
 CardDescription.displayName = "CardDescription";

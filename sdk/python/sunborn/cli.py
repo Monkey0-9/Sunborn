@@ -58,9 +58,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     try:
         req = urllib.request.Request(health_url, headers={"User-Agent": "Sunborn-CLI/1.0.0"})
         t0 = time.time()
-        with urllib.request.urlopen(
-            req, timeout=args.timeout
-        ) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
             latency_ms = (time.time() - t0) * 1000.0
             if resp.status == 200:
                 print(f"[OK] ({latency_ms:.2f} ms)")
@@ -84,9 +83,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             },
         )
         t0 = time.time()
-        with urllib.request.urlopen(
-            req, timeout=args.timeout
-        ) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
             latency_ms = (time.time() - t0) * 1000.0
             if resp.status == 200:
                 body = _fast_loads(resp.read())
@@ -251,9 +249,8 @@ def cmd_shred(args: argparse.Namespace) -> int:
     try:
         body = _fast_dumps(payload)
         req = urllib.request.Request(shred_url, data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(
-            req, timeout=args.timeout
-        ) as resp:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
             data = _fast_loads(resp.read())
             elapsed_ms = (time.time() - t0) * 1000.0
 

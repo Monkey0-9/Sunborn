@@ -31,8 +31,8 @@ export function MetricsRibbon({
       value: `${hitRatio.toFixed(1)}%`,
       detail: `${totalRequests.toLocaleString()} total requests evaluated`,
       icon: Zap,
-      signalColor: "text-cyan-400",
-      accentBorder: "border-cyan-500/20",
+      signalColor: "text-amber-400",
+      accentBorder: "border-amber-500/20",
     },
     {
       id: "latency",

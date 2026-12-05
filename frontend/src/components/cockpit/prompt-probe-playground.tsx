@@ -145,23 +145,23 @@ export function PromptProbePlayground({
   };
 
   return (
-    <section aria-label="Interactive Semantic Cache Probe" className="p-5 rounded-xl bg-slate-900/60 border border-white/10 backdrop-blur-md">
+    <section aria-label="Interactive Semantic Cache Probe" className="p-5 rounded-xl bg-[#111114] border border-zinc-800">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
         <div>
-          <h2 className="text-base font-semibold text-white flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-            Semantic Ingress Probe Playground
+          <h2 className="text-base font-semibold text-zinc-100 flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-400" aria-hidden="true" />
+            Semantic Cache Probe
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Test sub-microsecond exact matches, conformal semantic gates, and AST guardrails in real time.
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Test exact matches, semantic similarity gates, and safety guardrails.
           </p>
         </div>
-        <div className="flex items-center gap-1.5 bg-slate-950/70 p-1 rounded-lg border border-white/10">
+        <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-lg border border-zinc-800">
           <button
             type="button"
             onClick={() => handleSelectPreset("exact")}
             className={`px-2.5 py-1 text-xs rounded-md font-medium transition-colors ${
-              activePreset === "exact" ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30" : "text-slate-400 hover:text-white"
+              activePreset === "exact" ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" : "text-slate-400 hover:text-white"
             }`}
           >
             Exact
@@ -207,7 +207,7 @@ export function PromptProbePlayground({
               rows={2}
               value={promptText}
               onChange={(e) => setPromptText(e.target.value)}
-              className="w-full px-3 py-2 text-sm text-white bg-slate-950/80 border border-white/10 rounded-lg focus:border-cyan-400 font-mono resize-none"
+              className="w-full px-3 py-2 text-sm text-zinc-100 bg-zinc-950 border border-zinc-800 rounded-lg focus:border-amber-400 font-mono resize-none"
               placeholder="Enter prompt or select preset above..."
             />
           </div>
@@ -220,7 +220,7 @@ export function PromptProbePlayground({
           <button
             type="submit"
             disabled={isExecuting}
-            className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 transition-colors disabled:opacity-50"
           >
             {isExecuting ? (
               <>
@@ -250,7 +250,7 @@ export function PromptProbePlayground({
               <span className="text-slate-400">({traceResult.tier})</span>
             </div>
             <div className="text-slate-300">
-              Latency: <span className="text-cyan-400 font-bold">{traceResult.latencyUs} µs</span>
+              Latency: <span className="text-amber-400 font-bold">{traceResult.latencyUs} µs</span>
             </div>
           </div>
 

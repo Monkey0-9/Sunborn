@@ -174,7 +174,7 @@ export function ControlPlaneMatrix({
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-cyan-400" />
+            <Layers className="w-4 h-4 text-amber-400" />
             <CardTitle className="text-base">
               Control Plane Telemetry &amp; Invariant Surface (§14)
             </CardTitle>
@@ -219,7 +219,7 @@ export function ControlPlaneMatrix({
                     </Badge>
                   </td>
                   <td className="py-2 px-3 text-slate-300 whitespace-nowrap">{r.scope}</td>
-                  <td className="py-2 px-3 text-cyan-300 whitespace-nowrap">{r.source}</td>
+                  <td className="py-2 px-3 text-amber-300 whitespace-nowrap">{r.source}</td>
                   <td className="py-2 pl-3 text-slate-300">{r.detail}</td>
                 </tr>
               ))}

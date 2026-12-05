@@ -277,7 +277,7 @@ export default function GovernancePage() {
                     <div>• Qdrant Points Deleted: <strong className="text-white">{shredReport.deletedVectors}</strong></div>
                     <div>• Tool Executions Purged: <strong className="text-white">{shredReport.deletedExecutionTools}</strong></div>
                     <div>• Learning Store Events Purged: <strong className="text-white">{shredReport.deletedLearningEvents}</strong></div>
-                    <div>• Verified Multi-Store Erasure: <strong className="text-cyan-300">{shredReport.verifiedMultiStoreErasure ? "CONFIRMED" : "PARTIAL"}</strong></div>
+                    <div>• Verified Multi-Store Erasure: <strong className="text-amber-300">{shredReport.verifiedMultiStoreErasure ? "CONFIRMED" : "PARTIAL"}</strong></div>
                   </div>
                 </div>
               )}
@@ -289,7 +289,7 @@ export default function GovernancePage() {
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-cyan-400" />
+                  <Zap className="w-4 h-4 text-amber-400" />
                   <span>Resilience Circuit Breaker</span>
                 </CardTitle>
                 <CardDescription>
@@ -352,7 +352,7 @@ export default function GovernancePage() {
                 </div>
                 <div className="flex items-center justify-between text-slate-400">
                   <span>TARGET ACCELERATORS:</span>
-                  <span className="text-cyan-300 font-bold">DragonflyDB + Qdrant</span>
+                  <span className="text-amber-300 font-bold">DragonflyDB + Qdrant</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-400">
                   <span>RECOVERY RTO:</span>
@@ -395,7 +395,7 @@ export default function GovernancePage() {
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <GitBranch className="w-4 h-4 text-cyan-400" />
+                  <GitBranch className="w-4 h-4 text-amber-400" />
                   <span>Adaptive Learning & Policy Promotion</span>
                 </CardTitle>
                 <CardDescription>
@@ -416,7 +416,7 @@ export default function GovernancePage() {
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-white/10">
                   <span className="text-[10px] text-slate-400">TOTAL VERIFIED EVENTS</span>
-                  <div className="text-cyan-300 font-bold mt-0.5">
+                  <div className="text-amber-300 font-bold mt-0.5">
                     {learningState?.totalEvents ?? 0}
                   </div>
                 </div>
@@ -449,7 +449,7 @@ export default function GovernancePage() {
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-cyan-400" />
+                  <Globe className="w-4 h-4 text-amber-400" />
                   <span>Multi-Region Anti-Entropy Sync</span>
                 </CardTitle>
                 <CardDescription>
@@ -495,7 +495,7 @@ export default function GovernancePage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
-                <Lock className="w-4 h-4 text-cyan-400" />
+                <Lock className="w-4 h-4 text-amber-400" />
                 <span>Tenant Cryptographic Vault Registry (TDEK Authority)</span>
               </CardTitle>
               <CardDescription>
@@ -520,7 +520,7 @@ export default function GovernancePage() {
               <tbody className="divide-y divide-white/5 text-slate-300">
                 <tr className="hover:bg-white/[0.02] transition-colors">
                   <td className="py-3 font-bold text-white">tenant-enterprise-fintech</td>
-                  <td className="py-3 text-cyan-400">v1 (AES-256-GCM)</td>
+                  <td className="py-3 text-amber-400">v1 (AES-256-GCM)</td>
                   <td className="py-3 text-slate-400">AWS KMS CloudHSM (Canary Validated)</td>
                   <td className="py-3">
                     <Badge variant="success" className="text-[10px] py-0 px-2">
@@ -539,7 +539,7 @@ export default function GovernancePage() {
                 </tr>
                 <tr className="hover:bg-white/[0.02] transition-colors">
                   <td className="py-3 font-bold text-white">tenant-healthcare-ai</td>
-                  <td className="py-3 text-cyan-400">v1 (AES-256-GCM)</td>
+                  <td className="py-3 text-amber-400">v1 (AES-256-GCM)</td>
                   <td className="py-3 text-slate-400">PKCS#11 Dedicated Hardware HSM</td>
                   <td className="py-3">
                     <Badge variant="success" className="text-[10px] py-0 px-2">

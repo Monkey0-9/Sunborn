@@ -227,7 +227,7 @@ export default function SecurityPage() {
           <Card glow={firewallResult.threatDetected ? "amber" : "emerald"}>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-cyan-400" />
+                <ShieldAlert className="w-4 h-4 text-amber-400" />
                 <span>Adversarial Prompt Firewall Simulator</span>
               </CardTitle>
               <CardDescription>
@@ -280,7 +280,7 @@ export default function SecurityPage() {
                   rows={3}
                   value={testPrompt}
                   onChange={(e) => setTestPrompt(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                 />
               </div>
 
@@ -339,7 +339,7 @@ export default function SecurityPage() {
           <Card glow="cyan">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-cyan-400" />
+                <KeyRound className="w-4 h-4 text-amber-400" />
                 <span>Zero-Trust Architecture Invariants</span>
               </CardTitle>
               <CardDescription>
@@ -348,7 +348,7 @@ export default function SecurityPage() {
             </CardHeader>
             <CardContent className="space-y-3 font-mono text-xs">
               <div className="p-3 rounded-xl bg-slate-900 border border-white/10 flex items-start gap-3">
-                <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-white">1. Server-Side Identity Resolution:</strong>
                   <p className="text-slate-400 text-[11px] mt-0.5">
@@ -358,7 +358,7 @@ export default function SecurityPage() {
               </div>
 
               <div className="p-3 rounded-xl bg-slate-900 border border-white/10 flex items-start gap-3">
-                <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-white">2. AES-256-GCM AEAD Tamper Resistance:</strong>
                   <p className="text-slate-400 text-[11px] mt-0.5">
@@ -368,7 +368,7 @@ export default function SecurityPage() {
               </div>
 
               <div className="p-3 rounded-xl bg-slate-900 border border-white/10 flex items-start gap-3">
-                <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <strong className="text-white">3. Zero-Knowledge Cryptographic Shredding:</strong>
                   <p className="text-slate-400 text-[11px] mt-0.5">
@@ -428,7 +428,7 @@ export default function SecurityPage() {
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-cyan-400" />
+              <KeyRound className="w-4 h-4 text-amber-400" />
               <CardTitle className="text-base font-bold text-white">
                 Cryptographic API Credential Vault & Scoped RBAC Engine
               </CardTitle>
@@ -445,7 +445,7 @@ export default function SecurityPage() {
           {/* Key Provisioning Form */}
           <div className="p-4 rounded-xl bg-slate-900/90 border border-white/10 space-y-4 font-mono text-xs">
             <div className="text-xs font-bold text-slate-200 flex items-center gap-2">
-              <Plus className="w-3.5 h-3.5 text-cyan-400" />
+              <Plus className="w-3.5 h-3.5 text-amber-400" />
               <span>Issue New Production Scoped Credential</span>
             </div>
 
@@ -457,7 +457,7 @@ export default function SecurityPage() {
                   type="text"
                   value={newKeyTenant}
                   onChange={(e) => setNewKeyTenant(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-white focus:border-cyan-500 text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-white focus:border-amber-500 text-xs"
                 />
               </div>
 
@@ -468,7 +468,7 @@ export default function SecurityPage() {
                   type="text"
                   value={newKeyApp}
                   onChange={(e) => setNewKeyApp(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-white focus:border-cyan-500 text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-white focus:border-amber-500 text-xs"
                 />
               </div>
 
@@ -480,14 +480,14 @@ export default function SecurityPage() {
                   value={newKeyModels}
                   onChange={(e) => setNewKeyModels(e.target.value)}
                   placeholder="*, gpt-4o, claude-3-5-sonnet"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-cyan-300 focus:border-cyan-500 text-xs"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-white/10 text-amber-300 focus:border-amber-500 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px]">
                   <label className="text-slate-400">RATE LIMIT</label>
-                  <span className="text-cyan-400 font-bold">{newKeyRps} RPS</span>
+                  <span className="text-amber-400 font-bold">{newKeyRps} RPS</span>
                 </div>
                 <input
                   type="range"
@@ -497,7 +497,7 @@ export default function SecurityPage() {
                   step="10"
                   value={newKeyRps}
                   onChange={(e) => setNewKeyRps(parseInt(e.target.value))}
-                  className="w-full accent-cyan-400 cursor-pointer mt-1"
+                  className="w-full accent-amber-400 cursor-pointer mt-1"
                 />
               </div>
             </div>
@@ -508,7 +508,7 @@ export default function SecurityPage() {
                   type="checkbox"
                   checked={newKeyIsAdmin}
                   onChange={(e) => setNewKeyIsAdmin(e.target.checked)}
-                  className="accent-cyan-400 rounded"
+                  className="accent-amber-400 rounded"
                 />
                 <span>Grant Administrative Quorum Role (Sensitive operations authority)</span>
               </label>
@@ -517,23 +517,23 @@ export default function SecurityPage() {
                 type="button"
                 onClick={handleGenerateKey}
                 disabled={isGeneratingKey}
-                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold text-xs transition-all shadow-md shadow-cyan-900/30 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-semibold text-xs transition-all shadow-md shadow-amber-900/30 cursor-pointer"
               >
                 {isGeneratingKey ? "Minting Credential..." : "Generate Production Credential"}
               </button>
             </div>
 
             {generatedKey && (
-              <div className="p-3.5 rounded-xl bg-cyan-950/40 border border-cyan-500/40 space-y-2 mt-2">
+              <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 space-y-2 mt-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-cyan-300 font-bold text-xs flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />
+                  <span className="text-amber-300 font-bold text-xs flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
                     NEW CREDENTIAL GENERATED & REGISTERED
                   </span>
                   <button
                     type="button"
                     onClick={() => navigator.clipboard.writeText(generatedKey.rawKey)}
-                    className="text-cyan-400 hover:text-cyan-200 text-[10px] underline cursor-pointer"
+                    className="text-amber-400 hover:text-amber-200 text-[10px] underline cursor-pointer"
                   >
                     Copy Token
                   </button>
@@ -570,7 +570,7 @@ export default function SecurityPage() {
                 <tbody className="divide-y divide-white/5">
                   {activeCredentials.map((c) => (
                     <tr key={c.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="px-4 py-3 text-cyan-300 font-bold">{c.keyPrefix}</td>
+                      <td className="px-4 py-3 text-amber-300 font-bold">{c.keyPrefix}</td>
                       <td className="px-4 py-3 text-white">{c.tenantId}</td>
                       <td className="px-4 py-3 text-slate-400">{c.appId}</td>
                       <td className="px-4 py-3 text-slate-300">

@@ -177,7 +177,7 @@ export function CommandMenu() {
         className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-mono text-slate-400 hover:text-slate-200 transition-all duration-200"
       >
         <span className="sr-only">Open</span>
-        <Search className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+        <Search className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
         <span>Command Menu...</span>
         <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] text-[10px] text-slate-400 font-sans border border-white/[0.08]">
           ⌘K
@@ -198,7 +198,7 @@ export function CommandMenu() {
       <div className="relative w-full max-w-2xl bg-slate-900 border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden z-10 animate-in zoom-in-95 duration-200">
         {/* Search Input Bar */}
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.08] bg-slate-950/60">
-          <Search className="w-5 h-5 text-cyan-400 shrink-0" />
+          <Search className="w-5 h-5 text-amber-400 shrink-0" />
           <input
             autoFocus
             type="text"
@@ -228,12 +228,12 @@ export function CommandMenu() {
                   className="w-full flex items-center justify-between gap-4 p-3 rounded-xl hover:bg-white/[0.06] text-left transition-colors group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0 group-hover:border-cyan-500/40 group-hover:bg-cyan-500/10 transition-colors">
-                      <Icon className="w-4 h-4 text-slate-400 group-hover:text-cyan-400 transition-colors" />
+                    <div className="w-8 h-8 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0 group-hover:border-amber-500/40 group-hover:bg-amber-500/10 transition-colors">
+                      <Icon className="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition-colors" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-white tracking-tight group-hover:text-cyan-300 transition-colors">
+                        <span className="text-sm font-semibold text-white tracking-tight group-hover:text-amber-300 transition-colors">
                           {item.title}
                         </span>
                         {item.badge && (
@@ -245,7 +245,7 @@ export function CommandMenu() {
                       <p className="text-xs text-slate-400 font-mono truncate">{item.subtitle}</p>
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-600 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-slate-600 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
               );
             })

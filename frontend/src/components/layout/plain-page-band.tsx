@@ -61,12 +61,12 @@ export function PlainPageBand() {
   return (
     <section
       aria-label="In plain English"
-      className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.04] px-4 py-3"
+      className="mb-6 rounded-xl border border-amber-400/20 bg-amber-400/[0.04] px-4 py-3"
     >
       <div className="flex items-start gap-3">
-        <Compass className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" aria-hidden />
+        <Compass className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
         <div className="space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-cyan-300">
+          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-amber-300">
             In plain English
           </p>
           <p className="text-sm leading-relaxed text-slate-200">{entry.what}</p>
@@ -75,7 +75,7 @@ export function PlainPageBand() {
           </p>
           <Link
             href="/start"
-            className="inline-block text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+            className="inline-block text-xs text-amber-300 underline underline-offset-2 hover:text-amber-200"
           >
             See the five checks explained simply →
           </Link>

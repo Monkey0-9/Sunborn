@@ -178,8 +178,9 @@ class Anthropic:
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         try:
             with (
+                # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 urllib.request.urlopen(req, timeout=self.timeout) as response
-            ):  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            ):
                 resp_bytes = response.read()
                 return _fast_loads(resp_bytes)
         except urllib.error.HTTPError as err:
@@ -194,9 +195,9 @@ class Anthropic:
         headers["Accept"] = "text/event-stream"
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         try:
-            response = urllib.request.urlopen(
+            response = urllib.request.urlopen(  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 req, timeout=self.timeout
-            )  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            )
         except urllib.error.HTTPError as err:
             err_body = err.read().decode("utf-8", errors="replace")
             raise_for_status(err.code, err_body)

@@ -13,20 +13,11 @@ interface TextShimmerProps {
 
 export function TextShimmer({
   children,
-  as: Component = "p",
+  as: Component = "span",
   className,
-  duration = 2.5,
 }: TextShimmerProps) {
   return (
-    <Component
-      className={cn(
-        "relative inline-block bg-[linear-gradient(110deg,#94a3b8,45%,#38bdf8,55%,#94a3b8)] bg-[length:200%_100%] bg-clip-text text-transparent animate-shimmer",
-        className
-      )}
-      style={{
-        animationDuration: `${duration}s`,
-      }}
-    >
+    <Component className={cn("inline-block text-zinc-300", className)}>
       {children}
     </Component>
   );

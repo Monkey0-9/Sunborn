@@ -73,7 +73,7 @@ export default function LoginPage() {
       <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Lock className="w-6 h-6 text-cyan-400" />
+            <Lock className="w-6 h-6 text-amber-400" />
             Platform Authentication
           </h1>
           <p className="text-sm text-slate-400 mt-1 font-mono">
@@ -108,7 +108,7 @@ export default function LoginPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Administrative Authority:</span>
-                <span className={session.is_admin ? "text-cyan-400 font-bold" : "text-slate-400"}>
+                <span className={session.is_admin ? "text-amber-400 font-bold" : "text-slate-400"}>
                   {session.is_admin ? "Administrator (Full Quorum)" : "Standard Tenant"}
                 </span>
               </div>
@@ -147,7 +147,7 @@ export default function LoginPage() {
                     setClientSecret("admin-secret-dev-key");
                     setTenantId("tenant-enterprise-fintech");
                   }}
-                  className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 text-xs font-mono transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-mono transition-colors cursor-pointer"
                 >
                   Admin Operator (Superuser)
                 </button>
@@ -192,7 +192,7 @@ export default function LoginPage() {
                     value={clientId}
                     onChange={(e) => setClientId(e.target.value)}
                     placeholder="e.g. enterprise-admin"
-                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-cyan-500 font-mono"
+                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-amber-500 font-mono"
                   />
                 </div>
               </div>
@@ -212,7 +212,7 @@ export default function LoginPage() {
                     value={clientSecret}
                     onChange={(e) => setClientSecret(e.target.value)}
                     placeholder="sb_live_..."
-                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-cyan-500 font-mono"
+                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-amber-500 font-mono"
                   />
                 </div>
               </div>
@@ -231,7 +231,7 @@ export default function LoginPage() {
                     value={tenantId}
                     onChange={(e) => setTenantId(e.target.value)}
                     placeholder="e.g. tenant-finance"
-                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-cyan-500 font-mono"
+                    className="w-full bg-slate-950/80 border border-white/[0.1] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:ring-2 focus:ring-amber-500 font-mono"
                   />
                 </div>
               </div>
@@ -246,7 +246,7 @@ export default function LoginPage() {
                     setClientSecret("admin-secret-dev-key");
                     setTenantId("tenant-enterprise-fintech");
                   }}
-                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-colors"
+                  className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition-colors"
                 >
                   Platform Admin
                 </button>
@@ -266,7 +266,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2.5 px-4 bg-cyan-600 hover:bg-cyan-500 text-white font-medium rounded-lg text-sm transition flex items-center justify-center gap-2 focus:ring-2 focus:ring-cyan-400 disabled:opacity-50"
+                className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg text-sm transition flex items-center justify-center gap-2 focus:ring-2 focus:ring-amber-400 disabled:opacity-50"
               >
                 {isLoading ? (
                   <span>Authenticating...</span>

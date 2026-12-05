@@ -331,7 +331,7 @@ export default function FinOpsPage() {
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 text-xs font-mono font-semibold transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 text-xs font-mono font-semibold transition-all cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
@@ -355,16 +355,16 @@ export default function FinOpsPage() {
 
       {/* Live Gateway Telemetry Banner */}
       {liveReport && (
-        <div className="p-4 rounded-xl bg-slate-900/80 border border-cyan-500/30 flex flex-wrap items-center justify-between gap-4 font-mono text-xs">
+        <div className="p-4 rounded-xl bg-slate-900/80 border border-amber-500/30 flex flex-wrap items-center justify-between gap-4 font-mono text-xs">
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
             <span className="text-slate-400 uppercase tracking-wider font-semibold">Live Gateway Telemetry:</span>
             <span className="text-white font-bold">{formatNumber(liveReport.requestsTotal)} Total Requests</span>
           </div>
           <div className="flex items-center gap-6 text-slate-300">
             <div>
               <span className="text-slate-400 mr-1.5">Exact Hits:</span>
-              <span className="text-cyan-400 font-bold">{formatNumber(liveReport.exactHits)}</span>
+              <span className="text-amber-400 font-bold">{formatNumber(liveReport.exactHits)}</span>
             </div>
             <div>
               <span className="text-slate-400 mr-1.5">Semantic Hits:</span>
@@ -401,13 +401,13 @@ export default function FinOpsPage() {
         <Card glow="cyan">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-slate-400">Avoided Origin Spend</CardTitle>
-            <TrendingUp className="w-4 h-4 text-cyan-400" />
+            <TrendingUp className="w-4 h-4 text-amber-400" />
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold font-mono text-white">
               {formatCurrency(avoidedTokenSpend, currency)}
             </div>
-            <p className="text-xs font-mono text-cyan-400 mt-1 flex items-center justify-between">
+            <p className="text-xs font-mono text-amber-400 mt-1 flex items-center justify-between">
               <span>{formatNumber(cachedQueries)} cached reqs</span>
               {currency === "INR" && (
                 <span className="text-amber-300 font-bold">({formatIndianNumbering(avoidedTokenSpend * 84.50)})</span>
@@ -456,7 +456,7 @@ export default function FinOpsPage() {
           <Card glow="cyan">
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-cyan-400" />
+                <Calculator className="w-4 h-4 text-amber-400" />
                 <span>Workload & Cost Knobs</span>
               </CardTitle>
               <CardDescription>
@@ -470,7 +470,7 @@ export default function FinOpsPage() {
                   id="finops-model-tier"
                   value={modelPricing}
                   onChange={(e) => setModelPricing(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-cyan-300 focus:border-cyan-500 cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-amber-300 focus:border-amber-500 cursor-pointer"
                 >
                   <option value="gpt-4o">OpenAI GPT-4o ($2.50 in / $10.00 out per M)</option>
                   <option value="claude-3-5-sonnet">Anthropic Claude 3.5 Sonnet ($3.00 in / $15.00 out per M)</option>
@@ -493,7 +493,7 @@ export default function FinOpsPage() {
                   step="50000"
                   value={monthlyQueries}
                   onChange={(e) => setMonthlyQueries(parseInt(e.target.value))}
-                  className="w-full accent-cyan-400 cursor-pointer"
+                  className="w-full accent-amber-400 cursor-pointer"
                 />
               </div>
 
@@ -560,7 +560,7 @@ export default function FinOpsPage() {
                 </div>
                 <div className="flex items-center justify-between text-slate-400">
                   <span>Spend With Sunborn Caching:</span>
-                  <span className="text-cyan-300 font-bold">
+                  <span className="text-amber-300 font-bold">
                     {formatCurrency(totalMonthlySpendOrigin - avoidedTokenSpend + infraOverhead, currency)}
                   </span>
                 </div>
@@ -749,7 +749,7 @@ export default function FinOpsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                <ShieldCheck className="w-4 h-4 text-amber-400" />
                 <span>K-007 Atomic Spend Velocity & Concurrency Governor</span>
               </CardTitle>
               <CardDescription>
@@ -792,7 +792,7 @@ export default function FinOpsPage() {
             </div>
             <div className="p-3 rounded-xl bg-slate-900 border border-white/10 space-y-1">
               <span className="text-[10px] text-slate-400">TOTAL COMMITMENT</span>
-              <div className="text-sm font-bold text-cyan-300">
+              <div className="text-sm font-bold text-amber-300">
                 ${reservationState.totalCommitted.toFixed(2)} / ${velocityCeiling.toFixed(2)}
               </div>
               <span className="text-[10px] text-slate-400">
@@ -805,7 +805,7 @@ export default function FinOpsPage() {
           <div className="space-y-1.5 font-mono text-xs">
             <div className="flex items-center justify-between text-[11px] text-slate-400">
               <span>Budget Commitment Gauge (Spend + In-Flight Reservations):</span>
-              <span className="text-cyan-300 font-bold">
+              <span className="text-amber-300 font-bold">
                 {((reservationState.totalCommitted / velocityCeiling) * 100).toFixed(1)}%
               </span>
             </div>
@@ -851,7 +851,7 @@ export default function FinOpsPage() {
               <button
                 type="button"
                 onClick={() => handleReserve(reserveAmount)}
-                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-mono text-xs font-semibold shadow-lg shadow-cyan-900/30 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
               >
                 1. Pre-Authorize (${reserveAmount.toFixed(2)})
               </button>
@@ -884,7 +884,7 @@ export default function FinOpsPage() {
               <div className="text-slate-400 text-[10px]">CONTROLLER LOG:</div>
               <div className="text-slate-200">{reservationState.message}</div>
               {reservationState.reservationId && (
-                <div className="text-cyan-400 text-[10px]">
+                <div className="text-amber-400 text-[10px]">
                   RESERVATION UUID: {reservationState.reservationId}
                 </div>
               )}

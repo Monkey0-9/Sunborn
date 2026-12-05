@@ -159,7 +159,7 @@ export function LiveDAGVisualizer() {
                     Step 0{index + 1}
                   </span>
                   <span className="text-xs font-semibold mt-0.5">{node.label}</span>
-                  <span className="text-[9px] font-mono text-cyan-400 mt-1">SLA {node.latencyBound}</span>
+                  <span className="text-[9px] font-mono text-amber-400 mt-1">SLA {node.latencyBound}</span>
                 </button>
                 {index < nodes.length - 1 && (
                   <div className="text-slate-600 font-mono text-xs px-1 select-none" aria-hidden="true">
@@ -180,7 +180,7 @@ export function LiveDAGVisualizer() {
             <span className="font-semibold text-white">{selectedNode.label}</span>
             <span className="text-slate-400 font-mono">({selectedNode.role})</span>
           </div>
-          <span className="text-cyan-400 font-mono font-medium">Target: {selectedNode.latencyBound}</span>
+          <span className="text-amber-400 font-mono font-medium">Target: {selectedNode.latencyBound}</span>
         </div>
         <p className="mt-2 text-slate-300 font-sans leading-relaxed text-[12px]">
           {selectedNode.detail}

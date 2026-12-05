@@ -232,7 +232,7 @@ export default function ExecutionDAGPage() {
                   <h3 className="text-xs font-bold text-white tracking-tight truncate">
                     {node.name}
                   </h3>
-                  <div className="text-[10px] font-mono text-cyan-400 mt-0.5 truncate">
+                  <div className="text-[10px] font-mono text-amber-400 mt-0.5 truncate">
                     {node.category}
                   </div>
                   <p className="text-[10px] text-slate-400 mt-1.5 font-mono leading-relaxed line-clamp-2">
@@ -275,7 +275,7 @@ export default function ExecutionDAGPage() {
 
               <div className="space-y-1">
                 <label className="text-xs font-mono text-slate-400">SELECTED NODE LEAF HASH</label>
-                <div className="p-3 rounded-lg bg-slate-900 border border-white/10 font-mono text-xs text-cyan-300 break-all">
+                <div className="p-3 rounded-lg bg-slate-900 border border-white/10 font-mono text-xs text-amber-300 break-all">
                   a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2
                 </div>
               </div>
@@ -359,7 +359,7 @@ export default function ExecutionDAGPage() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div>
             <CardTitle className="text-base flex items-center gap-2 text-white">
-              <Radio className="w-4 h-4 text-cyan-400 animate-pulse" />
+              <Radio className="w-4 h-4 text-amber-400 animate-pulse" />
               <span>Speculative Markov Prefetching Engine</span>
             </CardTitle>
             <CardDescription>
@@ -382,7 +382,7 @@ export default function ExecutionDAGPage() {
                 }}
                 className={`px-3 py-1 rounded-lg text-xs font-mono border transition-all ${
                   currentAction === action
-                    ? "bg-cyan-950/80 border-cyan-500 text-cyan-300 font-bold"
+                    ? "bg-amber-950/80 border-amber-500 text-amber-300 font-bold"
                     : "bg-slate-900 border-white/10 text-slate-400 hover:text-white"
                 }`}
               >
@@ -400,12 +400,12 @@ export default function ExecutionDAGPage() {
                   value={currentAction}
                   onChange={(e) => setCurrentAction(e.target.value)}
                   placeholder="e.g. search_documents"
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-cyan-500"
+                  className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-white focus:border-amber-500"
                 />
                 <button
                   onClick={() => handlePredictSpeculative(currentAction)}
                   disabled={isPredicting}
-                  className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>{isPredicting ? "Predicting..." : "Predict Next"}</span>
@@ -420,8 +420,8 @@ export default function ExecutionDAGPage() {
                   speculativePredictions.map((pred, i) => (
                     <div key={i} className="flex items-center justify-between text-xs font-mono">
                       <div className="flex items-center gap-2">
-                        <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
-                        <span className="text-cyan-300 font-bold">{pred.predicted_action}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="text-amber-300 font-bold">{pred.predicted_action}</span>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="text-slate-400">

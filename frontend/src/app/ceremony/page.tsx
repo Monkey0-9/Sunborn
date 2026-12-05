@@ -229,10 +229,10 @@ export default function CeremonyPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
-                <Cpu className="w-5 h-5 text-cyan-400" />
+                <Cpu className="w-5 h-5 text-amber-400" />
                 {t.liveDAG}
               </CardTitle>
-              <Badge variant="outline" className="border-cyan-500/40 text-cyan-300 bg-cyan-500/10 font-mono text-xs">
+              <Badge variant="outline" className="border-amber-500/40 text-amber-300 bg-amber-500/10 font-mono text-xs">
                 Not independently verified
               </Badge>
             </div>
