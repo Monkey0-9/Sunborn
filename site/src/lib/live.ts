@@ -9,8 +9,60 @@ export interface LiveSettings {
 export const DEFAULT_LIVE: LiveSettings = {
   baseUrl: "http://localhost:8080",
   apiKey: "",
-  model: "gemini-3.5-flash-lite",
+  model: "gemini-1.5-flash",
 };
+
+export interface ComponentStatus {
+  status: string;
+  error?: string | null;
+  storage_tier?: string;
+  is_mock?: boolean;
+  is_deterministic?: boolean;
+}
+
+export interface StackSnapshot {
+  fetchedAt: string;
+  healthy: boolean;
+  service: string;
+  version: string;
+  readyStatus: string;
+  components: Record<string, ComponentStatus>;
+  localStatus?: {
+    mode: string;
+    origin_active: boolean;
+    storage_tier: Record<string, string>;
+    diagnostics: {
+      cache_hit_rate: number;
+      exact_cache_entries: number;
+      exact_hits: number;
+      semantic_hits: number;
+      origin_requests: number;
+      origin_mode: string;
+    };
+  };
+  autonomic?: {
+    autonomic_health: string;
+    circuit_breaker_status: string;
+    remediation_mode: string;
+  };
+  graphStats?: {
+    cached_entries: number;
+    node_count: number;
+    edge_count: number;
+  };
+  radix?: {
+    strategy: string;
+    backend_nodes: string[];
+    status: string;
+  };
+  finops?: {
+    requests_total: number;
+    total_hits: number;
+    total_estimated_savings_usd: number;
+    total_estimated_savings_inr_formatted: string;
+  };
+  models: string[];
+}
 
 /**
  * What a real gateway response tells us. The OpenAI-compatible endpoint
@@ -45,6 +97,61 @@ function explainNetworkError(base: string, err: unknown): Error {
   return new Error(
     `Could not reach the gateway at ${base} (${msg}). Check that it is running, that this page's address is in SUNBORN_CORS_ALLOWED_ORIGINS, and that your browser allowed access to your local network.`
   );
+}
+
+async function getJson<T>(url: string, apiKey?: string, timeoutMs = 4000): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      headers: apiKey?.trim() ? { "x-api-key": apiKey.trim() } : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchStackSnapshot(settings: LiveSettings): Promise<StackSnapshot | null> {
+  const base = cleanBase(settings.baseUrl);
+  const health = await getJson<{ service?: string; version?: string; status?: string }>(`${base}/health`);
+  if (!health) return null;
+
+  const [ready, local, autonomic, graph, radix, finops, modelsRes] = await Promise.all([
+    getJson<{ status?: string; components?: Record<string, ComponentStatus> }>(`${base}/ready`, settings.apiKey),
+    getJson<StackSnapshot["localStatus"]>(`${base}/v1/local/status`, settings.apiKey),
+    getJson<StackSnapshot["autonomic"]>(`${base}/v1/autonomic/status`, settings.apiKey),
+    getJson<StackSnapshot["graphStats"]>(`${base}/v1/cache/graph/stats`, settings.apiKey),
+    getJson<StackSnapshot["radix"]>(`${base}/v1/routing/radix/inspect`, settings.apiKey),
+    getJson<{
+      metrics?: { requests_total?: number; total_hits?: number };
+      economics?: { total_estimated_savings_usd?: number; total_estimated_savings_inr_formatted?: string };
+    }>(`${base}/v1/finops/report`, settings.apiKey),
+    getJson<{ data?: Array<{ id: string }> }>(`${base}/v1/models`, settings.apiKey),
+  ]);
+
+  return {
+    fetchedAt: new Date().toLocaleTimeString(),
+    healthy: health.status === "healthy",
+    service: health.service || "sunborn-gateway",
+    version: health.version || "1.0.0",
+    readyStatus: ready?.status || "unknown",
+    components: ready?.components || {},
+    localStatus: local || undefined,
+    autonomic: autonomic || undefined,
+    graphStats: graph || undefined,
+    radix: radix || undefined,
+    finops: finops
+      ? {
+          requests_total: finops.metrics?.requests_total ?? 0,
+          total_hits: finops.metrics?.total_hits ?? 0,
+          total_estimated_savings_usd: finops.economics?.total_estimated_savings_usd ?? 0,
+          total_estimated_savings_inr_formatted: finops.economics?.total_estimated_savings_inr_formatted ?? "₹0.00",
+        }
+      : undefined,
+    models: modelsRes?.data?.map((m) => m.id) || [],
+  };
 }
 
 export async function checkHealth(settings: LiveSettings): Promise<{ ok: boolean; detail: string }> {

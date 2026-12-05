@@ -2,7 +2,14 @@
 
 import * as React from "react";
 import { createSimulatedCache } from "@/lib/sim-cache.mjs";
-import { DEFAULT_LIVE, checkHealth, liveQuery, type LiveSettings } from "@/lib/live";
+import {
+  DEFAULT_LIVE,
+  checkHealth,
+  fetchStackSnapshot,
+  liveQuery,
+  type LiveSettings,
+  type StackSnapshot,
+} from "@/lib/live";
 import { simulatedAnswer } from "@/lib/scenarios";
 import {
   liveOutcome,
@@ -45,6 +52,7 @@ export function usePlayground({ persistLive = true }: { persistLive?: boolean } 
   const [mode, setModeState] = React.useState<Mode>("sim");
   const [live, setLive] = React.useState<LiveSettings>(DEFAULT_LIVE);
   const [health, setHealth] = React.useState<Health>({ state: "idle" });
+  const [stack, setStack] = React.useState<StackSnapshot | null>(null);
   const [turns, setTurns] = React.useState<Turn[]>([]);
   const nextId = React.useRef(1);
   const cache = React.useMemo(() => createSimulatedCache({ answerFor: simulatedAnswer }), []);
@@ -52,7 +60,19 @@ export function usePlayground({ persistLive = true }: { persistLive?: boolean } 
   liveRef.current = live;
 
   React.useEffect(() => {
-    if (persistLive) setLive(loadLive());
+    const initial = persistLive ? loadLive() : DEFAULT_LIVE;
+    if (persistLive) setLive(initial);
+    let cancelled = false;
+    checkHealth(initial).then(async (r) => {
+      if (cancelled || !r.ok) return;
+      setModeState("live");
+      setHealth({ state: "ok", detail: r.detail });
+      const snap = await fetchStackSnapshot(initial);
+      if (!cancelled && snap) setStack(snap);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [persistLive]);
 
   const updateLive = React.useCallback(
@@ -94,6 +114,9 @@ export function usePlayground({ persistLive = true }: { persistLive?: boolean } 
       try {
         const result = await liveQuery(settings, prompt);
         patchTurn(id, { status: "done", live: result });
+        void fetchStackSnapshot(settings).then((snap) => {
+          if (snap) setStack(snap);
+        });
       } catch (err) {
         patchTurn(id, { status: "error", error: err instanceof Error ? err.message : String(err) });
       }
@@ -114,7 +137,7 @@ export function usePlayground({ persistLive = true }: { persistLive?: boolean } 
     setHealth({ state: r.ok ? "ok" : "fail", detail: r.detail });
   }, []);
 
-  return { mode, setMode, live, updateLive, health, test, turns, send, pending, reset };
+  return { mode, setMode, live, updateLive, health, stack, test, turns, send, pending, reset };
 }
 
 export function outcomeOf(t: Turn): Outcome | null {
