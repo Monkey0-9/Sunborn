@@ -1,5 +1,5 @@
-import { Landing } from "@/components/sunborn/landing";
+import { Home } from "@/components/site/home";
 
-export default function Home() {
-  return <Landing />;
+export default function Page() {
+  return <Home />;
 }

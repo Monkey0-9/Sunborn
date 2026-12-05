@@ -4,16 +4,37 @@ The public landing page and playground for Sunborn. It is a static Next.js
 export, published to GitHub Pages by `.github/workflows/pages.yml`, and is
 separate from the operator dashboard in `frontend/`.
 
-- `/` explains what Sunborn does, how a request flows, and the adversarial
-  benchmark results.
-- `/playground/` lets visitors send prompts and watch the cache decide: exact
-  hit, semantic hit, or refuse an unsafe reuse.
+- `/` explains what Sunborn does: an animated hero, a live preview of the
+  playground, how exact and semantic caching work, the guardrails, measured
+  performance (every figure links to its result file) and the architecture.
+- `/playground/` is a conversational sandbox. Send prompts and watch each one's
+  decision path: normalize, exact lookup, semantic lookup, guardrails, model.
 
-The look (pixel-mosaic panels, serif headlines, mono labels, hairline frame)
-comes from the MIT-licensed "Tessel Agent Landing" template, adapted in
-`src/components/tessel/tessel.tsx`. Sunborn's pages compose its sections in
-`src/components/sunborn/`. Motion uses GSAP with ScrollTrigger and is turned
-off under `prefers-reduced-motion`.
+Layout of the code:
+
+- The home page is built on the Long Exposure Agency Template by Kedhareswer
+  Naidu (MIT), vendored and adapted in
+  `src/components/template/long-exposure.tsx`. Its WebGL pictures, prism hero,
+  tabs, process timeline and evidence pages are the template's; the sample
+  agency content was removed and every figure now comes from a result file
+  in this repository (see the comment at the top of
+  `src/components/site/home.tsx`).
+- `src/components/site/home.tsx` fills the template with Sunborn's content and
+  embeds the live playground preview.
+- `src/app/globals.css` holds the design tokens (matched to the template's
+  palette and its Newsreader / Figtree type), buttons, nav and footer.
+  `decision.css`, `playground.css` and `preview.css` style the playground,
+  the decision path and the home page preview.
+- `src/components/site/decision-path.tsx` is the decision visualization, and
+  `use-playground.ts` the playground state shared by the home page preview
+  and the playground page.
+- `src/lib/decision.ts` turns a simulated or live result into decision stages.
+  Stages the gateway does not report in Live mode are shown as "not reported"
+  rather than guessed.
+
+Fonts (Newsreader, Figtree, JetBrains Mono) are self-hosted through
+Fontsource. The template's pictures render only while on screen, and its
+motion stops under `prefers-reduced-motion`.
 
 ## Develop
 
