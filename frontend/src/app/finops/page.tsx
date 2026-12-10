@@ -851,7 +851,7 @@ export default function FinOpsPage() {
               <button
                 type="button"
                 onClick={() => handleReserve(reserveAmount)}
-                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
               >
                 1. Pre-Authorize (${reserveAmount.toFixed(2)})
               </button>
@@ -866,7 +866,7 @@ export default function FinOpsPage() {
                 type="button"
                 onClick={() => handleSettle(4.2)}
                 disabled={!reservationState.reservationId}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white font-mono text-xs font-semibold shadow-lg shadow-emerald-900/30 transition-all cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:pointer-events-none text-zinc-950 font-mono text-xs font-semibold shadow-lg shadow-emerald-900/30 transition-all cursor-pointer"
               >
                 3. Settle Spend ($4.20)
               </button>

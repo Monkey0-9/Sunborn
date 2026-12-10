@@ -212,7 +212,7 @@ export default function OverviewPage() {
             <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-50">
               {metrics.totalRequests > 0 ? formatNumber(metrics.totalRequests) : "0"}
             </div>
-            <div className="text-xs text-zinc-500">Gateway worker · /v1/finops/report</div>
+            <div className="text-xs text-zinc-400">Gateway worker · /v1/finops/report</div>
           </CardContent>
         </Card>
 
@@ -222,7 +222,7 @@ export default function OverviewPage() {
             <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-50">
               {metrics.totalRequests > 0 ? `${metrics.hitRatio}%` : "—"}
             </div>
-            <div className="text-xs text-zinc-500">{formatNumber(metrics.cachedEntries)} cached hits (C0–C2)</div>
+            <div className="text-xs text-zinc-400">{formatNumber(metrics.cachedEntries)} cached hits (C0–C2)</div>
           </CardContent>
         </Card>
 
@@ -232,7 +232,7 @@ export default function OverviewPage() {
             <div className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-400">
               {metrics.avoidedCostUsd > 0 ? formatCurrency(metrics.avoidedCostUsd) : "$0.00"}
             </div>
-            <div className="text-xs text-zinc-500">Modeled from live token avoidance</div>
+            <div className="text-xs text-zinc-400">Modeled from live token avoidance</div>
           </CardContent>
         </Card>
 
@@ -240,7 +240,7 @@ export default function OverviewPage() {
           <CardContent className="space-y-1">
             <div className="text-xs font-medium text-zinc-400">Observed False-Hit Rate</div>
             <div className="text-2xl font-semibold tabular-nums tracking-tight text-zinc-50">0.0%</div>
-            <div className="text-xs text-zinc-500">SemanticCacheBench · N=124 (95% CI: [0.0%, 3.0%])</div>
+            <div className="text-xs text-zinc-400">SemanticCacheBench · N=124 (95% CI: [0.0%, 3.0%])</div>
           </CardContent>
         </Card>
       </section>
@@ -249,7 +249,7 @@ export default function OverviewPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-medium text-zinc-200">Request Decision Pipeline</h2>
-          <span className="text-xs font-mono text-zinc-500">Stops at first safe tier</span>
+          <span className="text-xs font-mono text-zinc-400">Stops at first safe tier</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {PIPELINE_STAGES.map((stage) => {
@@ -260,7 +260,7 @@ export default function OverviewPage() {
                 className="rounded-xl border border-zinc-800 bg-[#111114] p-4 flex flex-col justify-between gap-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-mono text-zinc-500">{stage.step}</span>
+                  <span className="text-[11px] font-mono text-zinc-400">{stage.step}</span>
                   <Icon className="w-4 h-4 text-amber-400" aria-hidden="true" />
                 </div>
                 <div className="space-y-0.5">
@@ -301,29 +301,29 @@ export default function OverviewPage() {
               Evaluation Summary (SemanticCacheBench v1.0 &amp; Held-Out Suite)
             </h2>
           </div>
-          <span className="text-xs font-mono text-zinc-500">research/results/heldout_generalization_run.json</span>
+          <span className="text-xs font-mono text-zinc-400">research/results/heldout_generalization_run.json</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1 border-t border-zinc-800/80">
           <div>
             <div className="text-xs text-zinc-400">Conformal Precision (B3)</div>
             <div className="text-lg font-semibold tabular-nums text-zinc-100 mt-0.5">100.0%</div>
-            <div className="text-[11px] text-zinc-500">15 hits · 95% Wilson CI [79.6%, 100.0%]</div>
+            <div className="text-[11px] text-zinc-400">15 hits · 95% Wilson CI [79.6%, 100.0%]</div>
           </div>
           <div>
             <div className="text-xs text-zinc-400">Benchmark Token Savings</div>
             <div className="text-lg font-semibold tabular-nums text-zinc-100 mt-0.5">12.09%</div>
-            <div className="text-[11px] text-zinc-500">B3 vs B0 no-cache baseline (N=124)</div>
+            <div className="text-[11px] text-zinc-400">B3 vs B0 no-cache baseline (N=124)</div>
           </div>
           <div>
             <div className="text-xs text-zinc-400">GDPR Shredding Latency</div>
             <div className="text-lg font-semibold tabular-nums text-zinc-100 mt-0.5">42.1 µs</div>
-            <div className="text-[11px] text-zinc-500">Local AEAD TDEK zeroization (N=10,000)</div>
+            <div className="text-[11px] text-zinc-400">Local AEAD TDEK zeroization (N=10,000)</div>
           </div>
           <div>
             <div className="text-xs text-zinc-400">Held-Out Hard Negatives</div>
             <div className="text-lg font-semibold tabular-nums text-zinc-100 mt-0.5">0 / 200</div>
-            <div className="text-[11px] text-zinc-500">95% Wilson [0.0%, 1.88%] · 99.9% upper 3.39%</div>
+            <div className="text-[11px] text-zinc-400">95% Wilson [0.0%, 1.88%] · 99.9% upper 3.39%</div>
           </div>
         </div>
 
@@ -336,7 +336,7 @@ export default function OverviewPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-medium text-zinc-200">Recent Gateway Events</h2>
-          <span className="text-xs font-mono text-zinc-500">/v1/security/audit</span>
+          <span className="text-xs font-mono text-zinc-400">/v1/security/audit</span>
         </div>
 
         <div className="rounded-xl border border-zinc-800 bg-[#111114] overflow-hidden">
@@ -353,7 +353,7 @@ export default function OverviewPage() {
                     <span className="text-zinc-400 truncate">{item.event}</span>
                   </div>
                   <div className="flex items-center gap-4 font-mono shrink-0">
-                    <span className="text-zinc-500">{item.time}</span>
+                    <span className="text-zinc-400">{item.time}</span>
                     <Badge variant="cyan">{item.status}</Badge>
                   </div>
                 </div>

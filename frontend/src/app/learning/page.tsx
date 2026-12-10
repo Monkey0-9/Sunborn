@@ -409,7 +409,7 @@ export default function LearningControllerPage() {
                     <button
                       onClick={handlePromotePolicy}
                       disabled={isPromoting}
-                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer transition-all"
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold cursor-pointer transition-all"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>{isPromoting ? "Promoting..." : "Promote to 100% Production"}</span>

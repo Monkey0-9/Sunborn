@@ -405,7 +405,7 @@ export default function ExecutionDAGPage() {
                 <button
                   onClick={() => handlePredictSpeculative(currentAction)}
                   disabled={isPredicting}
-                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>{isPredicting ? "Predicting..." : "Predict Next"}</span>

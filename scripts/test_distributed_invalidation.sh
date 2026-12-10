@@ -401,8 +401,9 @@ if [ "${MODE}" = "finops" ]; then
     # only the gateway's own admission decision, so no pricing constant is copied
     # here and a pricing change cannot break this gate.
     probe_prompt_json() {
+        local micro="$1"
         cat <<JSON
-{"tenant_id":"${TENANT}","application_id":"${APP}","model":"${MODEL}","prompt":"${PROBE_PROMPT}"}
+{"tenant_id":"${TENANT}","application_id":"${APP}","model":"${MODEL}","prompt":"${PROBE_PROMPT} (${micro})"}
 JSON
     }
     clear_spend_rows() {
@@ -418,7 +419,7 @@ JSON
             >/dev/null || fail "failed to seed a probe spend ceiling"
         curl -sS -o /dev/null -w '%{http_code}' -X POST \
             -H "x-api-key: ${ADMIN_KEY}" -H "content-type: application/json" \
-            --data "$(probe_prompt_json)" \
+            --data "$(probe_prompt_json "${micro}")" \
             "http://127.0.0.1:${A_PORT}/v1/requests"
     }
     # Admission is monotone in the ceiling, so bisect for the smallest one that

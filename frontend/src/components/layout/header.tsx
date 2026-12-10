@@ -305,12 +305,12 @@ export function Header() {
               <CommandMenu />
 
               <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-xs font-mono">
-                <span className="text-zinc-500">Tenant:</span>
+                <span className="text-zinc-400">Tenant:</span>
                 <select
                   aria-label="Active Multi-Tenant Scope"
                   value={activeTenant}
                   onChange={(e) => setActiveTenant(e.target.value)}
-                  className="bg-transparent text-zinc-200 font-medium cursor-pointer focus:outline-none"
+                  className="bg-transparent text-zinc-200 font-medium cursor-pointer rounded focus:outline focus:outline-2 focus:outline-amber-400"
                 >
                   <option value="tenant-enterprise-fintech" className="bg-zinc-950 text-zinc-100">
                     fintech-prod
@@ -326,7 +326,7 @@ export function Header() {
 
               <Link
                 href="/login"
-                aria-label={sessionAuth ? "Session active" : "Login"}
+                aria-label={sessionAuth ? "Session active" : "Sign in"}
                 className={cn(
                   "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap transition-colors",
                   sessionAuth
@@ -377,7 +377,7 @@ export function Header() {
       >
         <nav role="navigation" aria-label="Main Navigation" className="space-y-5">
           <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               Platform
             </div>
             {navItems.slice(1, 5).map((item) => {
@@ -402,7 +402,7 @@ export function Header() {
           </div>
 
           <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               Operations
             </div>
             {navItems.slice(5).map((item) => {
@@ -427,7 +427,7 @@ export function Header() {
           </div>
 
           <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
               Guide
             </div>
             {navItems.slice(0, 1).map((item) => {
@@ -452,7 +452,7 @@ export function Header() {
           </div>
         </nav>
 
-        <div className="pt-4 mt-4 border-t border-zinc-800/80 px-2.5 space-y-1.5 text-[11px] font-mono text-zinc-500">
+        <div className="pt-4 mt-4 border-t border-zinc-800/80 px-2.5 space-y-1.5 text-[11px] font-mono text-zinc-400">
           <div className="flex items-center justify-between">
             <span>Cluster Epoch</span>
             <span className="text-zinc-300">#{epoch ?? "—"}</span>

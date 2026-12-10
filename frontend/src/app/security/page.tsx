@@ -517,7 +517,7 @@ export default function SecurityPage() {
                 type="button"
                 onClick={handleGenerateKey}
                 disabled={isGeneratingKey}
-                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-semibold text-xs transition-all shadow-md shadow-amber-900/30 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-zinc-950 font-semibold text-xs transition-all shadow-md shadow-amber-900/30 cursor-pointer"
               >
                 {isGeneratingKey ? "Minting Credential..." : "Generate Production Credential"}
               </button>

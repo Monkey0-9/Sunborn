@@ -266,7 +266,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2.5 px-4 bg-amber-600 hover:bg-amber-500 text-white font-medium rounded-lg text-sm transition flex items-center justify-center gap-2 focus:ring-2 focus:ring-amber-400 disabled:opacity-50"
+                className="w-full py-2.5 px-4 bg-amber-400 hover:bg-amber-300 text-zinc-950 font-medium rounded-lg text-sm transition flex items-center justify-center gap-2 focus:ring-2 focus:ring-amber-400 disabled:opacity-50"
               >
                 {isLoading ? (
                   <span>Authenticating...</span>

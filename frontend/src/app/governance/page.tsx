@@ -310,8 +310,8 @@ export default function GovernancePage() {
                 disabled={isTrippingCircuit}
                 className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer ${
                   circuitState === "CLOSED"
-                    ? "bg-amber-600 hover:bg-amber-500 text-white"
-                    : "bg-emerald-600 hover:bg-emerald-500 text-white"
+                    ? "bg-amber-400 hover:bg-amber-300 text-zinc-950"
+                    : "bg-emerald-400 hover:bg-emerald-300 text-zinc-950"
                 }`}
               >
                 <Zap className="w-4 h-4" />

@@ -599,7 +599,7 @@ export default function KnowledgePage() {
             <button
               type="button"
               onClick={handleEvaluateSim}
-              className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-mono text-xs font-semibold shadow-lg shadow-amber-900/30 transition-all cursor-pointer"
             >
               Evaluate Similarity &amp; Guardrails
             </button>
@@ -695,7 +695,7 @@ export default function KnowledgePage() {
                 <button
                   type="button"
                   onClick={handleInspectLineage}
-                  className="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-semibold cursor-pointer transition-colors"
+                  className="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-mono text-xs font-semibold cursor-pointer transition-colors"
                 >
                   Inspect
                 </button>
@@ -1072,7 +1072,7 @@ export default function KnowledgePage() {
                 type="button"
                 onClick={handleRecordDpdpConsent}
                 disabled={isDpdpOperating}
-                className="flex-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-semibold cursor-pointer transition-colors"
+                className="flex-1 px-3 py-2 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-mono text-xs font-semibold cursor-pointer transition-colors"
               >
                 Record Consent (Sec 6)
               </button>

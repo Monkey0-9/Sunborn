@@ -135,21 +135,16 @@ test('E2E Workflow 1: Onboarding & Gateway Connectivity Lifecycle', async (t) =>
     const heroHeading = page.locator('h1');
     await heroHeading.waitFor({ timeout: 5000 });
     const headingText = await heroHeading.textContent();
-    assert.match(headingText, /Deterministic Semantic Caching/);
-    assert.match(headingText, /Agent Execution Reuse/);
+    assert.match(headingText, /Gateway Overview/);
 
     // Verify separation of Live Telemetry vs Frozen Scientific Benchmark Results
-    const liveTelemetryHeading = page.locator('text=Live Production Telemetry (Gateway Cluster)');
+    const liveTelemetryHeading = page.locator('text=Live Requests');
     await liveTelemetryHeading.waitFor({ timeout: 3000 });
-    assert.ok(await liveTelemetryHeading.isVisible(), 'Live Production Telemetry header must be visible');
+    assert.ok(await liveTelemetryHeading.isVisible(), 'Live Requests metric card must be visible');
 
-    const benchmarkHeading = page.locator('text=Frozen Scientific Evaluation Results (SemanticCacheBench v1.0)');
+    const benchmarkHeading = page.locator('text=Evaluation Summary (SemanticCacheBench v1.0 & Held-Out Suite)');
     await benchmarkHeading.waitFor({ timeout: 3000 });
-    assert.ok(await benchmarkHeading.isVisible(), 'Frozen Benchmark Results header must be visible');
-
-    // Verify truthful metric labeling: "Not measured" badge when latency histogram is not provided
-    const notMeasuredBadge = page.locator('text=Not measured (Requires Prometheus)');
-    assert.ok(await notMeasuredBadge.isVisible(), 'Not measured badge must be displayed truthfully for latency');
+    assert.ok(await benchmarkHeading.isVisible(), 'Evaluation Summary header must be visible');
 
     // Test Live Connection: Mock the proxy endpoint and click refresh
     await page.route('**/api/proxy/v1/finops/report', async (route) => {
@@ -192,7 +187,7 @@ test('E2E Workflow 1: Onboarding & Gateway Connectivity Lifecycle', async (t) =>
     await refreshButton.click();
 
     // Verify Gateway Connected status badge appears
-    const connectedBadge = page.locator('text=GATEWAY CONNECTED (LIVE TELEMETRY)');
+    const connectedBadge = page.locator('text=Gateway connected');
     await connectedBadge.waitFor({ timeout: 5000 });
     assert.ok(await connectedBadge.isVisible(), 'Gateway connected badge must be visible after successful telemetry fetch');
 
