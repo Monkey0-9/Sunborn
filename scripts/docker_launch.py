@@ -24,7 +24,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import webbrowser
 from pathlib import Path
+
+if os.name == "nt":
+    os.system("")  # Enable ANSI colors in Windows Terminal / cmd.exe
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 COMPOSE_FILE = ROOT_DIR / "docker-compose.yml"
@@ -178,8 +182,10 @@ SUNBORN_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://
     return ENV_FILE
 
 
-def run_compose_up(services: list[str] | None = None) -> bool:
+def run_compose_up(services: list[str] | None = None, build: bool = False) -> bool:
     cmd = ["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d"]
+    if build:
+        cmd.append("--build")
     if services:
         cmd.extend(services)
     log_info(f"Executing: {' '.join(cmd)}")
@@ -187,10 +193,19 @@ def run_compose_up(services: list[str] | None = None) -> bool:
     return proc.returncode == 0
 
 
-def poll_container_health(timeout_secs: int = 45) -> bool:
-    log_info(f"Waiting for containers to report healthy (timeout {timeout_secs}s)...")
+def poll_container_health(
+    timeout_secs: int = 120,
+    expected_services: list[str] | None = None,
+) -> bool:
+    required = expected_services or [
+        "sunborn-postgres",
+        "sunborn-dragonfly",
+        "sunborn-qdrant",
+        "sunborn-gateway",
+        "sunborn-frontend",
+    ]
+    log_info(f"Waiting for {len(required)} containers to report healthy (timeout {timeout_secs}s)...")
     t0 = time.time()
-    required = ["sunborn-postgres", "sunborn-dragonfly", "sunborn-qdrant"]
     while time.time() - t0 < timeout_secs:
         proc = subprocess.run(
             ["docker", "compose", "-f", str(COMPOSE_FILE), "ps", "--format", "json"],
@@ -199,32 +214,37 @@ def poll_container_health(timeout_secs: int = 45) -> bool:
             cwd=str(ROOT_DIR),
         )
         if proc.returncode == 0 and proc.stdout.strip():
-            healthy_count = 0
+            healthy_names: set[str] = set()
             for line in proc.stdout.strip().splitlines():
                 try:
                     c = json.loads(line)
+                    name = c.get("Name", "")
                     health = c.get("Health", "") or c.get("Status", "")
-                    if "healthy" in health.lower():
-                        healthy_count += 1
+                    if "healthy" in health.lower() and name in required:
+                        healthy_names.add(name)
                 except Exception:
                     continue
-            if healthy_count >= len(required):
-                log_success(f"All core dependencies are healthy! ({healthy_count} containers reporting healthy)")
+            if len(healthy_names) >= len(required):
+                print()
+                log_success(f"All {len(healthy_names)} containers are healthy!")
                 return True
         time.sleep(2)
         print(".", end="", flush=True)
     print()
-    log_warn("Timeout reached waiting for container health probes.")
+    log_warn("Timeout reached waiting for container health probes. Run 'docker compose ps' to inspect.")
     return False
 
 
 def verify_live_endpoints() -> bool:
-    log_info("Probing live gateway endpoints on http://127.0.0.1:8080...")
+    gw_port = os.environ.get("GATEWAY_PORT", "8080")
+    fe_port = os.environ.get("FRONTEND_PORT", "3000")
+    log_info(f"Probing live endpoints (Gateway :{gw_port}, Frontend :{fe_port})...")
     endpoints = [
-        ("Health Probe", "http://127.0.0.1:8080/health"),
-        ("Readiness Probe", "http://127.0.0.1:8080/ready"),
-        ("Version & Build Info", "http://127.0.0.1:8080/version"),
-        ("Prometheus Metrics", "http://127.0.0.1:8080/metrics"),
+        ("Gateway Health", f"http://127.0.0.1:{gw_port}/health"),
+        ("Gateway Ready", f"http://127.0.0.1:{gw_port}/ready"),
+        ("Gateway Version", f"http://127.0.0.1:{gw_port}/version"),
+        ("Gateway Metrics", f"http://127.0.0.1:{gw_port}/metrics"),
+        ("Frontend UI Health", f"http://127.0.0.1:{fe_port}/api/health"),
     ]
     all_ok = True
     for name, url in endpoints:
@@ -310,6 +330,8 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--up", action="store_true", help="Start the full Sunborn deployment stack")
+    parser.add_argument("--build", action="store_true", help="Rebuild Docker images before starting")
+    parser.add_argument("--open", action="store_true", help="Open the Web Cockpit (http://localhost:3000) in browser")
     parser.add_argument("--brokers", action="store_true", help="Start only broker backends (Postgres, Dragonfly, Qdrant)")
     parser.add_argument("--status", action="store_true", help="Inspect real-time container health and gateway endpoints")
     parser.add_argument("--stop", action="store_true", help="Gracefully stop containers (preserves state)")
@@ -347,13 +369,22 @@ def main() -> int:
         return 0
 
     services = ["postgres", "dragonfly", "qdrant"] if args.brokers else None
-    if not run_compose_up(services):
+    if not run_compose_up(services, build=args.build):
         log_error("Failed to start Docker Compose stack.")
         return 1
 
-    poll_container_health()
-    verify_live_endpoints()
-    print_access_dashboard()
+    expected = (
+        ["sunborn-postgres", "sunborn-dragonfly", "sunborn-qdrant"]
+        if args.brokers
+        else None
+    )
+    poll_container_health(expected_services=expected)
+    if not args.brokers:
+        verify_live_endpoints()
+        print_access_dashboard()
+        if args.open:
+            fe_port = os.environ.get("FRONTEND_PORT", "3000")
+            webbrowser.open(f"http://localhost:{fe_port}")
     return 0
 
 

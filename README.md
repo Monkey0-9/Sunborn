@@ -88,6 +88,42 @@ Request ──▶ Canonicalize ──▶ Auth / FinOps ──▶ Exact cache ─
 
 Sunborn is engineered to be **100% operational on a local workstation with zero cloud infrastructure, zero subscription fees, and zero vendor lock-in**. You can run Sunborn entirely offline using local memory adapters and your own keys or local models.
 
+### 2.0 Easiest Setup: Full Project with Docker (Zero Config, Beginner-Friendly)
+
+You do **not** need Rust, Node.js, PostgreSQL, Redis, or any API keys installed on your machine. Docker starts the entire stack (**Rust Gateway + Next.js Web Cockpit + PostgreSQL + DragonflyDB + Qdrant**) automatically with a built-in mock LLM origin so you can test everything immediately.
+
+1. **Install & start Docker:** Download [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) or Docker Engine (Linux) and make sure it is running.
+2. **Download the project:**
+   ```bash
+   git clone https://github.com/Monkey0-9/Sunborn.git
+   cd Sunborn
+   ```
+3. **Start everything with one command (or double-click `start-docker.bat` on Windows):**
+   ```bash
+   # Windows (PowerShell or double-click start-docker.bat):
+   .\start-docker.bat
+
+   # macOS / Linux:
+   bash start-docker.sh
+
+   # Or directly with Docker Compose on any OS:
+   docker compose up -d --build
+   ```
+   _(First build takes a few minutes while compiling the Rust gateway and Next.js UI; subsequent starts take seconds.)_
+4. **Open and use Sunborn:**
+   - **Web Cockpit (UI):** <http://localhost:3000>
+   - **Gateway API (OpenAI-compatible):** <http://localhost:8080/v1>
+   - **Health Check:** <http://localhost:8080/ready>
+
+**Optional — Connect a real LLM provider:** Add your `OPENAI_API_KEY` (or `SUNBORN_LLM_ORIGIN_URL` / `GEMINI_API_KEY` / `ANTHROPIC_API_KEY`) in `.env` and run `docker compose up -d` to apply. Without any keys, Sunborn uses its built-in mock origin so all caching, guardrails, and UI features work out of the box.
+
+**Everyday Docker commands:**
+```bash
+python scripts/docker_launch.py --status   # Check container health & live endpoints
+docker compose logs -f gateway             # Watch gateway logs
+docker compose down                        # Stop all containers (keeps your database data)
+```
+
 ### 2.1 One-click packaged desktop installer (Windows & Unix)
 
 Sunborn provides a packaged desktop installation experience for individual developers and non-technical end users:
