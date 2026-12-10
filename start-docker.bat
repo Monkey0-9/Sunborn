@@ -18,19 +18,22 @@ if errorlevel 1 (
 docker info >nul 2>nul
 if errorlevel 1 (
     echo [INFO] Docker Desktop is not running. Attempting to start it automatically...
-    set "DOCKER_DESKTOP_EXE="
-    if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
-    if not defined DOCKER_DESKTOP_EXE if exist "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
-    if not defined DOCKER_DESKTOP_EXE if exist "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe"
+    docker desktop start >nul 2>nul
+    if errorlevel 1 (
+        set "DOCKER_DESKTOP_EXE="
+        if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+        if not defined DOCKER_DESKTOP_EXE if exist "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
+        if not defined DOCKER_DESKTOP_EXE if exist "%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe" set "DOCKER_DESKTOP_EXE=%LOCALAPPDATA%\Docker\Docker\Docker Desktop.exe"
 
-    if not defined DOCKER_DESKTOP_EXE (
-        echo [ERROR] Could not find Docker Desktop.exe automatically.
-        echo         Please start Docker Desktop manually, wait for it to say "Engine running", and try again.
-        pause
-        exit /b 1
+        if not defined DOCKER_DESKTOP_EXE (
+            echo [ERROR] Could not find Docker Desktop.exe automatically.
+            echo         Please start Docker Desktop manually, wait for it to say "Engine running", and try again.
+            pause
+            exit /b 1
+        )
+        start "" "!DOCKER_DESKTOP_EXE!"
     )
 
-    start "" "!DOCKER_DESKTOP_EXE!"
     echo [INFO] Waiting for Docker engine to become ready (up to 90s^)...
     set /a TRIES=0
     :wait_docker
