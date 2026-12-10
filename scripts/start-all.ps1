@@ -7,6 +7,7 @@
 #>
 
 $ErrorActionPreference = "Stop"
+Set-Location (Split-Path $PSScriptRoot -Parent)
 
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host "   SUNBORN ENTERPRISE CONTROL PLANE & SEMANTIC GATEWAY LAUNCHER" -ForegroundColor White

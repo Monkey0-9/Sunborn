@@ -98,13 +98,13 @@ You do **not** need Rust, Node.js, PostgreSQL, Redis, or any API keys installed 
    git clone https://github.com/Monkey0-9/Sunborn.git
    cd Sunborn
    ```
-3. **Start everything with one command (or double-click `start-docker.bat` on Windows):**
+3. **Start everything with one command (or double-click `setup.bat` / `start-docker.bat` on Windows):**
    ```bash
-   # Windows (PowerShell or double-click start-docker.bat):
-   .\start-docker.bat
+   # Windows (auto-detects Docker or local Rust+Node, or double-click setup.bat):
+   .\setup.bat
 
-   # macOS / Linux:
-   bash start-docker.sh
+   # macOS / Linux (auto-detects Docker or local Rust+Node):
+   bash setup.sh
 
    # Or directly with Docker Compose on any OS:
    docker compose up -d --build
