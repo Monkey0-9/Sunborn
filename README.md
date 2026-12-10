@@ -9,7 +9,7 @@ and refuses to serve it when the reuse cannot be proven safe._
 
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-blue.svg?logo=rust&logoColor=white)](Cargo.toml)
 [![Rust tests](https://img.shields.io/badge/Rust%20tests-458%20passing-brightgreen.svg)](docs/STATUS.md)
-[![Frontend tests](https://img.shields.io/badge/Frontend%20tests-67%20passing-brightgreen.svg)](docs/STATUS.md)
+[![Frontend tests](https://img.shields.io/badge/Frontend%20tests-10%20passing-brightgreen.svg)](site/tests/sim-cache.test.mjs)
 [![TypeScript SDK](https://img.shields.io/badge/TypeScript%20SDK-4%20passing-brightgreen.svg)](docs/STATUS.md)
 [![Python SDK](https://img.shields.io/badge/Python%20SDK-65%20passing%20%C2%B7%2080%25%20coverage-brightgreen.svg)](docs/STATUS.md)
 [![CI/CD Quality Gates](https://img.shields.io/badge/CI%2FCD%20Gates-11%2F11%20Passing-brightgreen.svg)](https://github.com/Monkey0-9/Sunborn/actions)
@@ -458,7 +458,7 @@ flowchart TD
 
 Sunborn strictly separates the high-throughput, low-latency request processing path from administrative and analytical operations:
 
-| Attribute              | Request Data Plane (`sunborn-gateway`)                                                                                                               | Administrative Control Plane (`frontend`)                                                                       |
+| Attribute              | Request Data Plane (`sunborn-gateway`)                                                                                                               | Showcase & Playground (`site/`)                                                                                 |
 | :--------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | **Primary Technology** | Rust 1.80+, Tokio, Axum, C SIMD                                                                                                                      | Next.js 15 App Router, React 19, TypeScript                                                                     |
 | **Ingress Port**       | `:8080` (HTTP/1.1 & HTTP/2 streaming)                                                                                                                | `:3000` (HTTP/HTTPS web cockpit)                                                                                |
