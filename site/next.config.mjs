@@ -3,7 +3,7 @@
  *
  * GitHub Pages serves a project site under /<repo-name>/, so the base path is
  * read from PAGES_BASE_PATH (set by the deploy workflow). Locally it is empty,
- * so `npm run dev` serves at http://localhost:3001/.
+ * so `npm run dev` serves at http://localhost:3000/.
  */
 const basePath = process.env.PAGES_BASE_PATH || "";
 

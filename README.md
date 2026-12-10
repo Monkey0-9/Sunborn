@@ -513,7 +513,7 @@ When a source document mutates, `POST /v1/graph/invalidate` executes real-time c
 
 ## 8. Enterprise Cockpit & Interactive Sandbox
 
-The Sunborn Control Plane (`frontend/`) is a Next.js 15 App Router cockpit engineered for production operations, public evaluation, and board review.
+The Sunborn Frontend (`site/`) is the Next.js 15 Long Exposure Showcase & Playground, engineered to auto-detect the local gateway and serve both live interactive testing and static GitHub Pages exports.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────┐
@@ -732,7 +732,7 @@ Sunborn/
 ├── deploy/                      # Helm charts, Docker Compose, Kubernetes manifests
 ├── docs/                        # OpenAPI 3.1, runbooks, audits, compliance
 ├── formal/                      # TLA+: EpochFencing, OutboxAtLeastOnce, OutboxLiveness
-├── frontend/                    # Next.js 15 control plane with BFF proxy
+├── site/                        # Next.js 15 Showcase & Playground (port 3000)
 ├── fuzz/                        # Coverage-guided fuzzing targets (cargo-fuzz)
 ├── migrations/                  # Versioned PostgreSQL schema
 ├── research/                    # Calibration datasets, evaluators, reproduction certificate

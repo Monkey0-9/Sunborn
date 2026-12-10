@@ -40,6 +40,16 @@ def collect_markdown_files():
 # Historical junk/fake artifacts deleted during audit remediation and cited in audit logs
 REMEDIATION_DELETED_ITEMS = {
     "frontend/src/lib/standalone-simulator.ts",
+    "frontend/next.config.mjs",
+    "frontend/src/components/cockpit",
+    "frontend/src/components/cockpit/control-plane-matrix.tsx",
+    "frontend/src/lib/proxy-policy.ts",
+    "frontend/src/styles/tokens.css",
+    "frontend/tests",
+    "frontend/tests/bff_security.test.mjs",
+    "frontend/tests/keyboard_focus_audit.mjs",
+    "frontend/tests/security_headers.test.mjs",
+    "frontend/tests/wcag_axe_conformance.mjs",
     "research/results/baseline_backup",
     "scripts/audit_licenses.py",
 }

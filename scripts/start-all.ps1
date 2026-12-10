@@ -85,9 +85,9 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 $nodeVersion = & node --version
 Write-Host "      Detected Node.js $nodeVersion" -ForegroundColor Green
 
-if (-not (Test-Path -Path "frontend/node_modules")) {
-    Write-Host "      Installing frontend node dependencies..." -ForegroundColor Cyan
-    Push-Location frontend
+if (-not (Test-Path -Path "site/node_modules")) {
+    Write-Host "      Installing frontend (site) node dependencies..." -ForegroundColor Cyan
+    Push-Location site
     try {
         npm ci
         if ($LASTEXITCODE -ne 0) { npm install }
@@ -96,16 +96,16 @@ if (-not (Test-Path -Path "frontend/node_modules")) {
     }
 }
 
-# 4. Start Next.js Development Server
-Write-Host "`n[4/4] Starting Next.js Enterprise Control Plane on http://localhost:3000..." -ForegroundColor Yellow
+# 4. Start Next.js Showcase & Playground on http://localhost:3000
+Write-Host "`n[4/4] Starting Sunborn Showcase & Playground on http://localhost:3000..." -ForegroundColor Yellow
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  SUNBORN CONTROL PLANE IS LIVE:" -ForegroundColor White
-Write-Host "  -> Frontend UI:     http://localhost:3000" -ForegroundColor Green
-Write-Host "  -> Gateway Backend: http://127.0.0.1:8080" -ForegroundColor Green
-Write-Host "  -> Gateway Health:  http://127.0.0.1:8080/health" -ForegroundColor Green
+Write-Host "  SUNBORN IS LIVE:" -ForegroundColor White
+Write-Host "  -> Showcase & Playground: http://localhost:3000" -ForegroundColor Green
+Write-Host "  -> Gateway Backend:       http://127.0.0.1:8080" -ForegroundColor Green
+Write-Host "  -> Gateway Health:        http://127.0.0.1:8080/health" -ForegroundColor Green
 Write-Host "=================================================================" -ForegroundColor Cyan
 
-Push-Location frontend
+Push-Location site
 try {
     Start-Process "http://localhost:3000"
     npm run dev

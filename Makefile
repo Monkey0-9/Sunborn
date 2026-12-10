@@ -43,10 +43,10 @@ test:
 	cargo test --all-targets --all-features
 
 test-frontend:
-	npm test --prefix frontend
+	npm test --prefix site
 
 build-frontend:
-	npm run build --prefix frontend
+	npm run build --prefix site
 
 test-sdk:
 	cd sdk/python && $(PYTHON) -m pytest tests test_sunborn_agent.py -q

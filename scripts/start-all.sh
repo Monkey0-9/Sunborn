@@ -56,14 +56,14 @@ else
   fi
 fi
 
-echo -e "\n\033[1;33m[2/3] Checking Frontend Dependencies...\033[0m"
-cd frontend
+echo -e "\n\033[1;33m[2/3] Checking Frontend (site) Dependencies...\033[0m"
+cd site
 if [ ! -d "node_modules" ]; then
   echo -e "\033[1;36m      Installing node modules...\033[0m"
   npm ci || npm install
 fi
 
-echo -e "\n\033[1;33m[3/3] Starting Next.js Enterprise Control Plane...\033[0m"
+echo -e "\n\033[1;33m[3/3] Starting Sunborn Showcase & Playground...\033[0m"
 echo -e "\033[1;32m  -> UI:      http://localhost:3000\033[0m"
 echo -e "\033[1;32m  -> Gateway: http://127.0.0.1:8080\033[0m"
 npm run dev

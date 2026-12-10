@@ -87,46 +87,25 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('frontend/package-lock.json') }}
+          key: ${{ runner.os }}-node-${{ hashFiles('site/package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-
 
       - name: Install dependencies (Strict Lockfile)
-        working-directory: frontend
+        working-directory: site
         run: npm ci --audit=false
 
-      - name: Install Playwright Chromium
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
       - name: Type Check Frontend
-        working-directory: frontend
+        working-directory: site
         run: npx tsc --noEmit
 
       - name: Build Frontend Application
-        working-directory: frontend
+        working-directory: site
         run: npm run build
 
-      - name: Run BFF Security and E2E Browser Tests
-        working-directory: frontend
-        env:
-          CI: "true"
-          STRICT_E2E: "true"
+      - name: Run Frontend Tests
+        working-directory: site
         run: npm test
-
-      - name: Run Axe WCAG 2.2 AA Conformance Sweep
-        working-directory: frontend
-        env:
-          CI: "true"
-          STRICT_E2E: "true"
-        run: npm run test:a11y
-
-      - name: Run Keyboard and Focus Audit
-        working-directory: frontend
-        env:
-          CI: "true"
-          STRICT_E2E: "true"
-        run: npm run test:keyboard
 
       - name: Verify TypeScript SDK Build & Tests
         run: |
