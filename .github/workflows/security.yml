@@ -43,7 +43,7 @@ jobs:
           extra_args: --only-verified
 
       - name: Frontend Dependency Vulnerability Check (Complete Surface)
-        working-directory: frontend
+        working-directory: site
         run: npm audit --audit-level=high --omit=dev
 
       - name: Semgrep Static Application Security Testing (SAST)
@@ -55,12 +55,12 @@ jobs:
           semgrep scan --error --config "p/security-audit" --config "p/secrets" --config "p/owasp-top-ten" --sarif --output semgrep.sarif
 
       - name: Upload Semgrep SARIF report
-        if: always()
+        if: always() && hashFiles('semgrep.sarif') != ''
         uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4
         with:
           name: semgrep-sarif
           path: semgrep.sarif
-          if-no-files-found: error
+          if-no-files-found: ignore
 
       - name: Verify Semgrep Fixture Detection Gate
         run: python3 scripts/test_semgrep_gate.py
