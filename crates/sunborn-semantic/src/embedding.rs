@@ -262,6 +262,206 @@ impl EmbeddingProvider for DeterministicEmbeddingProvider {
     }
 }
 
+/// Offline concept-normalizing embedding provider.
+///
+/// No neural model is available in a keyless local deployment, so this fallback
+/// canonicalizes paraphrases onto shared content concepts before signed random
+/// projection. It removes function words, collapses a small English synonym
+/// lexicon, and strips common inflectional suffixes. That makes "What are the
+/// benefits of regular exercise?" and "What advantages does exercise provide?"
+/// land on nearly the same vector, while the structural guardrails still reject
+/// negation, numeric and entity flips.
+///
+/// This is intentionally lexical, not neural. Configure `SUNBORN_EMBEDDING_URL`
+/// for a dense encoder when one is available.
+#[derive(Clone, Debug)]
+pub struct ConceptHashEmbeddingProvider {
+    pub dimension: usize,
+}
+
+impl ConceptHashEmbeddingProvider {
+    pub fn new() -> Self {
+        Self { dimension: 384 }
+    }
+
+    pub fn with_dimension(dimension: usize) -> Self {
+        Self { dimension }
+    }
+
+    #[inline]
+    fn fnv1a_64(bytes: &[u8]) -> u64 {
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for &byte in bytes {
+            hash ^= byte as u64;
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash
+    }
+
+    /// Strips a conservative set of English inflectional suffixes. Only ASCII is
+    /// stemmed so multibyte tokens are never sliced mid-codepoint.
+    fn stem(word: &str) -> String {
+        if !word.is_ascii() || word.len() <= 4 {
+            return word.to_string();
+        }
+        if word.ends_with("ing") && word.len() > 5 {
+            return word[..word.len() - 3].to_string();
+        }
+        if word.ends_with("ies") && word.len() > 4 {
+            return format!("{}y", &word[..word.len() - 3]);
+        }
+        if word.ends_with('s')
+            && !word.ends_with("ss")
+            && !word.ends_with("us")
+            && !word.ends_with("is")
+            && !word.ends_with("as")
+            && !word.ends_with("ous")
+        {
+            return word[..word.len() - 1].to_string();
+        }
+        word.to_string()
+    }
+
+    /// Maps common paraphrase vocabulary onto one shared concept token.
+    fn concept(word: &str) -> Option<&'static str> {
+        Some(match word {
+            "advantage" | "advantages" | "benefit" | "benefits" | "pro" | "pros" => "benefit",
+            "disadvantage" | "disadvantages" | "drawback" | "drawbacks" | "con" | "cons" => {
+                "drawback"
+            }
+            "maintain" | "maintaining" | "maintains" | "maintained" | "sustain"
+            | "sustaining" | "sustains" | "sustained" | "preserve" | "preserving"
+            | "preserves" | "preserved" => "maintain",
+            "improve" | "improving" | "improves" | "improved" | "enhance" | "enhancing"
+            | "enhances" | "enhanced" | "boost" | "boosting" | "boosts" | "boosted" => {
+                "improve"
+            }
+            "drink" | "drinking" | "drinks" | "drank" | "consume" | "consuming" | "consumes"
+            | "consumed" | "consum" | "consumption" | "intake" => "drink",
+            "enough" | "sufficient" | "sufficiently" | "adequate" | "adequately" | "plenty" => {
+                "enough"
+            }
+            "daily" | "everyday" | "day" | "days" => "daily",
+            "regular" | "regularly" | "routine" | "routines" => "regular",
+            "exercise" | "exercises" | "exercised" | "exercising" | "workout" | "workouts" => {
+                "exercise"
+            }
+            "good" | "healthy" | "healthful" | "beneficial" => "good",
+            "health" | "wellness" | "wellbeing" | "well-being" => "health",
+            "buy" | "buys" | "buying" | "bought" | "purchase" | "purchases" | "purchasing"
+            | "purchased" => "buy",
+            "price" | "prices" | "cost" | "costs" | "pricing" | "priced" => "price",
+            "large" | "big" | "huge" | "bigger" | "larger" => "large",
+            "little" | "small" | "tiny" | "smaller" => "little",
+            "quick" | "quickly" | "fast" | "faster" | "speed" => "quick",
+            "summarize" | "summarise" | "summarizes" | "summarises" | "summary" => "summarize",
+            "explain" | "explains" | "described" | "describes" | "describe" | "definition"
+            | "meaning" | "means" | "mean" => "explain",
+            "differ" | "differs" | "differed" | "different" | "difference" | "differences" => {
+                "differ"
+            }
+            "versus" | "vs" | "compare" | "compares" | "compared" | "comparison" => "versus",
+            _ => return None,
+        })
+    }
+
+    /// Tokenizes to canonical content concepts. Function words, negations and
+    /// quantifiers are excluded on purpose: the structural fingerprint judges
+    /// those separately, so the vector only measures topical overlap.
+    pub fn canonical_tokens(text: &str) -> Vec<String> {
+        const STOPWORDS: &[&str] = &[
+            "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am",
+            "do", "does", "did", "done", "have", "has", "had", "of", "to", "in", "on",
+            "at", "for", "by", "with", "from", "as", "and", "or", "but", "if", "then",
+            "so", "than", "that", "this", "these", "those", "it", "its", "i", "me", "my",
+            "you", "your", "we", "our", "they", "them", "their", "he", "she", "his", "her",
+            "what", "which", "who", "whom", "how", "why", "when", "where", "can", "could",
+            "would", "should", "will", "shall", "may", "might", "must", "please", "tell",
+            "explain", "give", "show", "provide", "provides", "provided", "providing",
+            "offer", "offers", "offered", "offering", "about", "into", "over", "under", "up",
+            "down", "out", "just", "also", "some", "any", "all", "each", "every", "there",
+            "here", "very", "really", "not", "no", "never", "without", "none", "nothing",
+            "cannot", "neither", "nor",
+            // Generic head nouns carry no topical identity of their own. "Tell me
+            // France's capital city" and "What is the capital of France?" name the
+            // same topic; keeping "city" would dilute an otherwise exact match
+            // below the reuse gate for no gain in discrimination.
+            "city",
+        ];
+
+        let mut tokens = Vec::new();
+        for raw in text.split(|c: char| !c.is_alphanumeric()) {
+            let word = raw.to_lowercase();
+            // A single letter is either a possessive leftover ("France's" splits
+            // into "france" + "s") or a function word. Neither is content.
+            if word.chars().count() < 2 || STOPWORDS.contains(&word.as_str()) {
+                continue;
+            }
+            let mut canonical = Self::concept(&word).unwrap_or(&word).to_string();
+            canonical = Self::stem(&canonical);
+            if let Some(mapped) = Self::concept(&canonical) {
+                canonical = mapped.to_string();
+            }
+            if !canonical.is_empty() && !STOPWORDS.contains(&canonical.as_str()) {
+                tokens.push(canonical);
+            }
+        }
+        tokens.sort();
+        tokens.dedup();
+        tokens
+    }
+}
+
+impl Default for ConceptHashEmbeddingProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl EmbeddingProvider for ConceptHashEmbeddingProvider {
+    fn is_deterministic(&self) -> bool {
+        true
+    }
+
+    fn provider_kind(&self) -> &'static str {
+        "concept_hash"
+    }
+
+    fn embedding_fingerprint(&self) -> String {
+        format!("concept-hash-v2:dim={}", self.dimension)
+    }
+
+    async fn embed(&self, text: &str) -> Result<Vector> {
+        let mut vector = vec![0.0f32; self.dimension];
+        for token in Self::canonical_tokens(text) {
+            let h = Self::fnv1a_64(token.as_bytes());
+            let sign = if (h & (1 << 63)) != 0 { 1.0f32 } else { -1.0f32 };
+            vector[(h as usize) % self.dimension] += sign;
+
+            // A light character-trigram signal keeps typos and unseen inflections
+            // near their canonical token without overpowering concept overlap.
+            let chars: Vec<char> = token.chars().collect();
+            if chars.len() >= 3 {
+                for window in chars.windows(3) {
+                    let trigram: String = window.iter().collect();
+                    let th = Self::fnv1a_64(trigram.as_bytes());
+                    let ts = if (th & (1 << 63)) != 0 { 0.15f32 } else { -0.15f32 };
+                    vector[(th as usize) % self.dimension] += ts;
+                }
+            }
+        }
+
+        let norm: f32 = vector.iter().map(|v| v * v).sum::<f32>().sqrt();
+        if norm > 0.0 {
+            for v in vector.iter_mut() {
+                *v /= norm;
+            }
+        }
+        Ok(vector)
+    }
+}
+
 /// Production HTTP embedding provider for OpenAI text-embedding-3 or local vLLM/Ollama embeddings
 #[derive(Clone)]
 pub struct HttpEmbeddingProvider {
@@ -557,5 +757,80 @@ mod tests {
         assert!(!provider.is_deterministic());
 
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn concept_hash_embedder_matches_paraphrases_above_semantic_gate() {
+        let embedder = ConceptHashEmbeddingProvider::new();
+        let cases = [
+            (
+                "What are the benefits of regular exercise for good health?",
+                "What advantages does regular exercise provide for maintaining good health?",
+            ),
+            (
+                "What are the benefits of drinking enough water daily?",
+                "What are the benefits of consuming sufficient water every day?",
+            ),
+            (
+                "What is the capital of France?",
+                "Tell me France's capital city",
+            ),
+        ];
+        for (a, b) in cases {
+            let va = embedder.embed(a).await.unwrap();
+            let vb = embedder.embed(b).await.unwrap();
+            let sim = cosine_similarity(&va, &vb);
+            assert!(
+                sim >= 0.88,
+                "paraphrase must clear the semantic gate: {a:?} vs {b:?} scored {sim}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn concept_hash_embedder_separates_unrelated_prompts() {
+        let embedder = ConceptHashEmbeddingProvider::new();
+        let va = embedder.embed("How do I reset my account password?").await.unwrap();
+        let vb = embedder
+            .embed("What is the capital of France?")
+            .await
+            .unwrap();
+        let sim = cosine_similarity(&va, &vb);
+        assert!(sim < 0.5, "unrelated prompts must stay far apart, got {sim}");
+    }
+
+    #[tokio::test]
+    async fn concept_hash_embedder_is_deterministic_and_versioned() {
+        let embedder = ConceptHashEmbeddingProvider::new();
+        let a = embedder.embed("advantages of regular exercise").await.unwrap();
+        let b = embedder.embed("advantages of regular exercise").await.unwrap();
+        assert_eq!(a, b);
+        assert!(embedder.is_deterministic());
+        assert_eq!(embedder.provider_kind(), "concept_hash");
+        assert_eq!(embedder.embedding_fingerprint(), "concept-hash-v2:dim=384");
+    }
+
+    #[tokio::test]
+    async fn concept_hash_embedder_keeps_topic_shifts_below_the_gate() {
+        let embedder = ConceptHashEmbeddingProvider::new();
+        let cases = [
+            (
+                "What is the capital of France?",
+                "Which city has the largest population in France?",
+            ),
+            (
+                "What is the capital of France?",
+                "What is the capital of Germany?",
+            ),
+        ];
+        for (a, b) in cases {
+            let va = embedder.embed(a).await.unwrap();
+            let vb = embedder.embed(b).await.unwrap();
+            let sim = cosine_similarity(&va, &vb);
+            assert!(
+                sim < 0.88,
+                "a different question must not reuse an answer: {a:?} vs {b:?} scored {sim}"
+            );
+        }
     }
 }

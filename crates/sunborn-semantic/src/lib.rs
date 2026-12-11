@@ -36,8 +36,8 @@ pub use decision::{
     VerificationCascadeResult,
 };
 pub use embedding::{
-    cosine_similarity, DeterministicEmbeddingProvider, EmbeddingProvider, HttpEmbeddingProvider,
-    LshRandomProjectionEmbeddingProvider, Vector,
+    cosine_similarity, ConceptHashEmbeddingProvider, DeterministicEmbeddingProvider,
+    EmbeddingProvider, HttpEmbeddingProvider, LshRandomProjectionEmbeddingProvider, Vector,
 };
 pub use grounding::{
     EvidenceBundle, GroundedClaim, GroundingAttestation, GroundingOutcome, SourceEvidence,
