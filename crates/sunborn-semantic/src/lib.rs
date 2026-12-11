@@ -45,7 +45,7 @@ pub use grounding::{
 };
 pub use guardrails::{
     ConformalRiskController, CrossEncoderVerifier, EntailmentScores, StructuralEntailmentScorer,
-    StructuralFingerprint,
+    StructuralFingerprint, StructuralMismatchReason,
 };
 pub use microbatch::MicroBatchedEmbedder;
 pub use paraphrase_cluster::{ClusterMember, ParaphraseCluster, ParaphraseClusterManager};

@@ -97,6 +97,9 @@ pub trait EmbeddingProvider: Send + Sync {
     fn is_deterministic(&self) -> bool {
         false
     }
+    fn provider_kind(&self) -> &'static str {
+        "unknown"
+    }
     fn embedding_fingerprint(&self) -> String {
         "emb:unknown".to_string()
     }
@@ -112,6 +115,9 @@ impl EmbeddingProvider for std::sync::Arc<dyn EmbeddingProvider> {
     }
     fn is_deterministic(&self) -> bool {
         (**self).is_deterministic()
+    }
+    fn provider_kind(&self) -> &'static str {
+        (**self).provider_kind()
     }
     fn embedding_fingerprint(&self) -> String {
         (**self).embedding_fingerprint()
@@ -160,6 +166,10 @@ impl Default for LshRandomProjectionEmbeddingProvider {
 impl EmbeddingProvider for LshRandomProjectionEmbeddingProvider {
     fn is_deterministic(&self) -> bool {
         true
+    }
+
+    fn provider_kind(&self) -> &'static str {
+        "deterministic_lsh"
     }
 
     async fn embed(&self, text: &str) -> Result<Vector> {
@@ -239,6 +249,10 @@ impl EmbeddingProvider for DeterministicEmbeddingProvider {
         true
     }
 
+    fn provider_kind(&self) -> &'static str {
+        "deterministic_lsh"
+    }
+
     fn embedding_fingerprint(&self) -> String {
         format!("lsh-v1:dim={}", self.inner.dimension)
     }
@@ -282,6 +296,10 @@ impl HttpEmbeddingProvider {
 
 #[async_trait]
 impl EmbeddingProvider for HttpEmbeddingProvider {
+    fn provider_kind(&self) -> &'static str {
+        "http"
+    }
+
     fn embedding_fingerprint(&self) -> String {
         format!("http:{}", self.model)
     }
@@ -323,12 +341,22 @@ impl EmbeddingProvider for HttpEmbeddingProvider {
         }
 
         let is_prod = sunborn_core::is_production_mode();
-        if is_prod {
+        let is_strict = is_prod
+            || std::env::var("SUNBORN_EMBEDDING_STRICT")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+        if is_strict {
             return Err(sunborn_core::SunbornError::embedding(format!(
-                "Upstream HTTP embedding provider at {} failed to generate valid vector; fail-closed abstention enforced in production",
+                "Upstream HTTP embedding provider at {} failed to generate valid vector; fail-closed abstention enforced",
                 self.endpoint_url
             )));
         }
+
+        tracing::warn!(
+            endpoint = %self.endpoint_url,
+            model = %self.model,
+            "Upstream HTTP embedding provider unavailable; falling back to DeterministicEmbeddingProvider (LSH)"
+        );
 
         // Resilient fallback for offline unit tests & benchmark runs
         self.fallback_provider.embed(text).await

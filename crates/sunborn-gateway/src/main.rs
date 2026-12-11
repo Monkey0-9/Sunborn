@@ -306,6 +306,7 @@ async fn serve() -> anyhow::Result<()> {
         state.restore_local_cache_snapshots_from(&cache_dir).await;
     }
     state.verify_production_readiness().await?;
+    state.log_startup_diagnostics();
     let app = create_router(state.clone());
 
     let listener = TcpListener::bind(addr).await?;
@@ -468,6 +469,7 @@ async fn run_desktop() -> anyhow::Result<()> {
     state.reload_local_vault_providers(&vault);
     let cache_dir = sunborn_gateway::handlers::local_cache_dir();
     state.restore_local_cache_snapshots_from(&cache_dir).await;
+    state.log_startup_diagnostics();
 
     // Periodic background snapshot persistence every 60s in desktop mode
     let snapshot_state = state.clone();

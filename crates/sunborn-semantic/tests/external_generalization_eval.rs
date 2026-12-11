@@ -293,6 +293,36 @@ async fn evaluate_frozen_rules_on_external_unseen_dataset_and_compare_providers(
     let pairs = parsed["pairs"].as_array().expect("pairs array");
     assert_eq!(pairs.len(), 160);
 
+    let mut structural_fn_reasons: BTreeMap<String, usize> = BTreeMap::new();
+    let mut structural_tn_reasons: BTreeMap<String, usize> = BTreeMap::new();
+    let mut structural_tp = 0usize;
+    let mut structural_fp = 0usize;
+    for item in pairs {
+        let pa = item["prompt_a"].as_str().unwrap();
+        let pb = item["prompt_b"].as_str().unwrap();
+        let expected = item["expected_equivalent"].as_bool().unwrap();
+        let fpa = StructuralFingerprint::extract(pa);
+        let fpb = StructuralFingerprint::extract(pb);
+        match (expected, fpa.check_match(&fpb)) {
+            (true, Ok(())) => structural_tp += 1,
+            (true, Err(reason)) => {
+                *structural_fn_reasons
+                    .entry(format!("{:?}", reason))
+                    .or_insert(0) += 1;
+            }
+            (false, Ok(())) => structural_fp += 1,
+            (false, Err(reason)) => {
+                *structural_tn_reasons
+                    .entry(format!("{:?}", reason))
+                    .or_insert(0) += 1;
+            }
+        }
+    }
+    println!(
+        "\n[StructuralFingerprint-only breakdown (N=160)] TP={} FP={} | FN reasons={:?} | TN reasons={:?}\n",
+        structural_tp, structural_fp, structural_fn_reasons, structural_tn_reasons
+    );
+
     // 1. Deterministic fallback provider
     let det_provider = DeterministicEmbeddingProvider::new();
     let (det_raw, det_guarded, det_cats) = run_eval(&det_provider, pairs, 0.72, 0.55).await;

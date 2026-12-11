@@ -398,6 +398,11 @@ pub async fn revoke_api_credential(
             .revoke_tenant_credentials(&tenant_id)
             .await
             .map_err(AppError::from)?;
+        if let Some(ref sync) = state.cluster_sync_engine {
+            let _ = sync
+                .broadcast_credential_revocation(tid, Vec::new(), vec![tenant_id.clone()])
+                .await;
+        }
         return Ok(Json(json!({
             "status": "revoked_tenant_credentials",
             "tenant_id": tenant_id,
@@ -422,6 +427,15 @@ pub async fn revoke_api_credential(
         .revoke_api_credential(&key_hash)
         .await
         .map_err(AppError::from)?;
+    if let Some(ref sync) = state.cluster_sync_engine {
+        let _ = sync
+            .broadcast_credential_revocation(
+                sec_ctx.tenant_id.clone(),
+                vec![key_hash.clone()],
+                Vec::new(),
+            )
+            .await;
+    }
 
     Ok(Json(json!({
         "status": "revoked",
@@ -463,6 +477,15 @@ pub async fn rotate_api_credential(
         .revoke_api_credential(&old_hash)
         .await
         .map_err(AppError::from)?;
+    if let Some(ref sync) = state.cluster_sync_engine {
+        let _ = sync
+            .broadcast_credential_revocation(
+                TenantId::new(&payload.tenant_id),
+                vec![old_hash.clone()],
+                Vec::new(),
+            )
+            .await;
+    }
 
     // 2. Issue new credential
     let new_raw = payload.new_raw_key.unwrap_or_else(|| {

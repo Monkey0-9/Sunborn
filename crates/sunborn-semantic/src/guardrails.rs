@@ -4,6 +4,37 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+/// Specific structural invariant violation detected by `StructuralFingerprint::check_match`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
+pub enum StructuralMismatchReason {
+    NegationPolarityMismatch,
+    NegationAntonymMismatch,
+    QuantifierScopeMismatch,
+    RoleBoundNumericMismatch,
+    NumericSequenceMismatch,
+    NumericLiteralMismatch,
+    TemporalMismatch,
+    EntityMismatch,
+    SingleKeywordSwap,
+}
+
+impl StructuralMismatchReason {
+    /// Machine-readable diagnostic reason code for gateway telemetry and audit logs.
+    pub const fn reason_code(self) -> &'static str {
+        match self {
+            Self::NegationPolarityMismatch => "STAGE2_STRUCTURAL_NEGATION_POLARITY_MISMATCH",
+            Self::NegationAntonymMismatch => "STAGE2_STRUCTURAL_NEGATION_ANTONYM_MISMATCH",
+            Self::QuantifierScopeMismatch => "STAGE2_STRUCTURAL_QUANTIFIER_SCOPE_MISMATCH",
+            Self::RoleBoundNumericMismatch => "STAGE2_STRUCTURAL_ROLE_NUMERIC_MISMATCH",
+            Self::NumericSequenceMismatch => "STAGE2_STRUCTURAL_NUMERIC_SEQUENCE_MISMATCH",
+            Self::NumericLiteralMismatch => "STAGE2_STRUCTURAL_NUMERIC_MISMATCH",
+            Self::TemporalMismatch => "STAGE2_STRUCTURAL_TEMPORAL_MISMATCH",
+            Self::EntityMismatch => "STAGE2_STRUCTURAL_ENTITY_MISMATCH",
+            Self::SingleKeywordSwap => "STAGE2_STRUCTURAL_KEYWORD_SWAP",
+        }
+    }
+}
+
 /// Tier C1.5: Deterministic Structural Fingerprint
 /// Prevents the "Semantic Inversion Fallacy" by ensuring numbers, negation polarity,
 /// temporal references, and core identifiers match strictly before semantic vector reuse.
@@ -72,9 +103,30 @@ impl StructuralFingerprint {
         let words: Vec<&str> = prompt.split_whitespace().collect();
         let token_count = words.len();
 
-        // 1. Extract numeric literals (with cross-script Indic numeral normalization)
+        // 1. Extract numeric literals (with cross-script Indic numeral normalization).
+        // Skip alphanumeric identifiers where digits are strictly flanked by ASCII letters
+        // (e.g., B2B, B2C, P2P, E2E, i18n, L10n, K8s) — those are domain acronyms, not quantities.
+        let is_embedded_acronym = |w: &str| -> bool {
+            let trimmed = w.trim_matches(|c: char| !c.is_alphanumeric());
+            let bytes = trimmed.as_bytes();
+            if bytes.len() < 3 {
+                return false;
+            }
+            let has_leading_alpha = bytes.first().is_some_and(|b| b.is_ascii_alphabetic());
+            let has_trailing_alpha = bytes.last().is_some_and(|b| b.is_ascii_alphabetic());
+            let has_digit = bytes.iter().any(|b| b.is_ascii_digit());
+            has_leading_alpha && has_trailing_alpha && has_digit
+        };
+        let is_fiscal_quarter = |w: &str| -> bool {
+            let trimmed = w.trim_matches(|c: char| !c.is_alphanumeric());
+            let lower_w = trimmed.to_ascii_lowercase();
+            lower_w.len() == 2
+                && lower_w.starts_with('q')
+                && matches!(lower_w.as_bytes()[1], b'1'..=b'4')
+        };
         let mut numbers: Vec<String> = words
             .iter()
+            .filter(|w| !is_embedded_acronym(w) && !is_fiscal_quarter(w))
             .filter_map(|w| {
                 let cleaned: String = w.chars().filter_map(normalize_indic_digit).collect();
                 if !cleaned.is_empty() && cleaned.chars().any(|c| c.is_ascii_digit()) {
@@ -214,13 +266,68 @@ impl StructuralFingerprint {
             "inkaar",
         ];
 
+        // Ordinary English words starting with "un" or "dis" that do NOT carry negation polarity.
+        const NON_NEGATION_UN_DIS_WORDS: &[&str] = &[
+            "under",
+            "until",
+            "unit",
+            "units",
+            "union",
+            "united",
+            "unique",
+            "universal",
+            "university",
+            "understand",
+            "understanding",
+            "understood",
+            "uniform",
+            "unify",
+            "unified",
+            "unless",
+            "disclose",
+            "disclosed",
+            "discloses",
+            "disclosure",
+            "disclosures",
+            "discuss",
+            "discussed",
+            "discusses",
+            "discussion",
+            "discover",
+            "discovered",
+            "discovery",
+            "disease",
+            "diseases",
+            "distance",
+            "distinct",
+            "distinction",
+            "distinguish",
+            "distribute",
+            "distributed",
+            "distribution",
+            "dispatch",
+            "dispute",
+            "disputed",
+            "disputes",
+            "discount",
+            "discounted",
+            "discounts",
+            "disaster",
+            "discipline",
+            "disk",
+            "disks",
+            "display",
+            "displays",
+            "displayed",
+        ];
+
         let mut neg_tokens: Vec<String> = clean_tokens
             .iter()
             // A read-only verb that merely starts with un-/dis- ("display",
             // "describe") encodes no negation. Treating it as a polarity marker
             // made the fingerprint reject "display X" against "show X" while
             // still rejecting real opposites through the content comparison.
-            .filter(|w| Self::verb_class(w).is_none())
+            .filter(|w| Self::verb_class(w).is_none() && !NON_NEGATION_UN_DIS_WORDS.contains(w))
             .filter(|w| {
                 NEGATION_ANTONYM_VOCAB.contains(w)
                     || (w.starts_with("un") && w.len() > 4)
@@ -302,8 +409,60 @@ impl StructuralFingerprint {
                         && w[1..].chars().all(|c| matches!(c, '1'..='4')))
                     || (w.starts_with('v') && w.len() >= 3 && w[1..].contains('.'))
             })
-            .map(|s| s.to_string())
+            .map(|s| {
+                if s.len() == 2 && s.starts_with('q') && matches!(s.as_bytes()[1], b'1'..=b'4') {
+                    format!("~{s}")
+                } else {
+                    s.to_string()
+                }
+            })
             .collect();
+
+        // Canonicalize multi-word and synonymous temporal scopes so equivalent phrasings
+        // ("previous quarter" vs "last quarter", "daily" vs "each day") match while
+        // different temporal scopes ("last quarter" vs "this quarter", "Q1" vs "Q2") differ.
+        for pair in clean_tokens.windows(2) {
+            let canonical = match (pair[0], pair[1]) {
+                ("previous" | "last" | "prior", "quarter") => Some("~prev_quarter"),
+                ("this" | "current", "quarter") => Some("~curr_quarter"),
+                ("next" | "upcoming", "quarter") => Some("~next_quarter"),
+                ("previous" | "last" | "prior", "month") => Some("~prev_month"),
+                ("this" | "current", "month") => Some("~curr_month"),
+                ("next" | "upcoming", "month") => Some("~next_month"),
+                ("previous" | "last" | "prior", "year") => Some("~prev_year"),
+                ("this" | "current", "year") => Some("~curr_year"),
+                ("next" | "upcoming", "year") => Some("~next_year"),
+                ("previous" | "last" | "prior", "week") => Some("~prev_week"),
+                ("this" | "current", "week") => Some("~curr_week"),
+                ("next" | "upcoming", "week") => Some("~next_week"),
+                ("first" | "1st", "quarter") => Some("~q1"),
+                ("second" | "2nd", "quarter") => Some("~q2"),
+                ("third" | "3rd", "quarter") => Some("~q3"),
+                ("fourth" | "4th", "quarter") => Some("~q4"),
+                ("each" | "every" | "per", "day") => Some("~freq_daily"),
+                ("each" | "every" | "per", "week") => Some("~freq_weekly"),
+                ("each" | "every" | "per", "month") => Some("~freq_monthly"),
+                ("each" | "every" | "per", "quarter") => Some("~freq_quarterly"),
+                ("each" | "every" | "per", "year") => Some("~freq_yearly"),
+                _ => None,
+            };
+            if let Some(tag) = canonical {
+                temp_tokens.push(tag.to_string());
+            }
+        }
+        for tok in &clean_tokens {
+            let freq = match *tok {
+                "daily" => Some("~freq_daily"),
+                "weekly" => Some("~freq_weekly"),
+                "monthly" => Some("~freq_monthly"),
+                "quarterly" => Some("~freq_quarterly"),
+                "annually" | "yearly" => Some("~freq_yearly"),
+                _ => None,
+            };
+            if let Some(tag) = freq {
+                temp_tokens.push(tag.to_string());
+            }
+        }
         temp_tokens.sort();
         temp_tokens.dedup();
 
@@ -360,6 +519,47 @@ impl StructuralFingerprint {
             "if",
             "when",
             "all",
+            "which",
+            "whose",
+            "whom",
+            "until",
+            "under",
+            "unless",
+            "during",
+            "before",
+            "after",
+            "since",
+            "while",
+            "whereas",
+            "define",
+            "identify",
+            "outline",
+            "i",
+            "my",
+            "we",
+            "our",
+            "you",
+            "your",
+            // Multilingual interrogatives / pronouns (fr, es, de, hi-en)
+            "quelles",
+            "quel",
+            "quelle",
+            "quels",
+            "comment",
+            "pourquoi",
+            "como",
+            "cuando",
+            "donde",
+            "wie",
+            "was",
+            "warum",
+            "wann",
+            "welche",
+            "mera",
+            "meri",
+            "mere",
+            "kya",
+            "kaise",
         ];
 
         let mut entity_tokens: Vec<String> = Vec::new();
@@ -369,10 +569,11 @@ impl StructuralFingerprint {
                 if first_char.is_uppercase() {
                     let lower_trimmed = trimmed.to_lowercase();
                     // A capitalised sentence-opening verb ("Retrieve ...", "Show ...")
-                    // is not a named entity. Keeping it here made the entity comparison
-                    // reject phrasings that differ only by a read-only verb synonym.
+                    // or interrogative/preposition ("Which ...", "Under ...", "Wie ...")
+                    // is not a named entity.
                     if !IGNORE_STARTERS.contains(&lower_trimmed.as_str())
                         && Self::verb_class(&lower_trimmed).is_none()
+                        && !is_fiscal_quarter(trimmed)
                     {
                         entity_tokens.push(lower_trimmed);
                     }
@@ -559,6 +760,19 @@ impl StructuralFingerprint {
             "after",
             "by",
             "with",
+            "greater",
+            "less",
+            "more",
+            "fewer",
+            "above",
+            "below",
+            "exceeds",
+            "exceed",
+            "exceeding",
+            "minimum",
+            "maximum",
+            "min",
+            "max",
             "source",
             "src",
             "destination",
@@ -616,6 +830,9 @@ impl StructuralFingerprint {
         let mut ordered_numeric_sequence = Vec::new();
 
         for (i, word) in words.iter().enumerate() {
+            if is_embedded_acronym(word) || is_fiscal_quarter(word) {
+                continue;
+            }
             let cleaned: String = word.chars().filter_map(normalize_indic_digit).collect();
             if !cleaned.is_empty() && cleaned.chars().any(|c| c.is_ascii_digit()) {
                 let start = i.saturating_sub(3);
@@ -636,22 +853,27 @@ impl StructuralFingerprint {
                     })
                     .collect();
 
-                let primary_role = if !found_roles.is_empty() {
-                    found_roles.join("_")
-                } else if i > 0 {
-                    words[i - 1]
-                        .to_lowercase()
-                        .chars()
-                        .filter(|c| c.is_alphanumeric())
-                        .collect()
-                } else {
-                    "start".to_string()
-                };
+                // Only attach positional role bindings when an explicit role marker is present
+                // or when multiple numeric literals exist (transposition risk). Single-number
+                // prompts already enforce exact literal matching via `sorted_numeric_literals`.
+                if !found_roles.is_empty() || numbers.len() >= 2 {
+                    let primary_role = if !found_roles.is_empty() {
+                        found_roles.join("_")
+                    } else if i > 0 {
+                        words[i - 1]
+                            .to_lowercase()
+                            .chars()
+                            .filter(|c| c.is_alphanumeric())
+                            .collect()
+                    } else {
+                        "start".to_string()
+                    };
 
-                ordered_numeric_sequence.push(format!("{}:{}", primary_role, cleaned));
-                role_bound_numeric_tokens.push(format!("{}:{}", primary_role, cleaned));
-                for r in &found_roles {
-                    role_bound_numeric_tokens.push(format!("{}:{}", r, cleaned));
+                    ordered_numeric_sequence.push(format!("{}:{}", primary_role, cleaned));
+                    role_bound_numeric_tokens.push(format!("{}:{}", primary_role, cleaned));
+                    for r in &found_roles {
+                        role_bound_numeric_tokens.push(format!("{}:{}", r, cleaned));
+                    }
                 }
             }
         }
@@ -732,61 +954,72 @@ impl StructuralFingerprint {
         None
     }
 
-    pub fn matches(&self, other: &Self) -> bool {
+    /// Collapses temporal modifier synonyms onto a shared class token when
+    /// the overall `temporal_tokens` check already confirmed equivalent temporal scope.
+    fn temporal_modifier_class(token: &str) -> Option<&'static str> {
+        match token {
+            "previous" | "last" | "prior" => Some("~t_prev"),
+            "this" | "current" => Some("~t_curr"),
+            "next" | "upcoming" => Some("~t_next"),
+            _ => None,
+        }
+    }
+
+    /// Evaluates structural equivalence and returns the specific invariant mismatch reason on rejection.
+    pub fn check_match(&self, other: &Self) -> Result<(), StructuralMismatchReason> {
         // Negation polarity and antonym tokens must match exactly
         if self.negation_polarity_bit != other.negation_polarity_bit {
-            return false;
+            return Err(StructuralMismatchReason::NegationPolarityMismatch);
         }
         if self.negation_antonym_tokens != other.negation_antonym_tokens {
-            return false;
+            return Err(StructuralMismatchReason::NegationAntonymMismatch);
         }
 
         // Quantifier-negation scopes must match exactly
         if self.quantifier_scope_tokens != other.quantifier_scope_tokens {
-            return false;
+            return Err(StructuralMismatchReason::QuantifierScopeMismatch);
         }
 
         // Role-bound numeric tokens and ordered sequence must match (Gap 2: Transposition Defense)
-        if !self.role_bound_numeric_tokens.is_empty()
-            && !other.role_bound_numeric_tokens.is_empty()
-            && self.role_bound_numeric_tokens != other.role_bound_numeric_tokens
-        {
-            return false;
+        if self.role_bound_numeric_tokens != other.role_bound_numeric_tokens {
+            return Err(StructuralMismatchReason::RoleBoundNumericMismatch);
         }
-        if !self.ordered_numeric_sequence.is_empty()
-            && !other.ordered_numeric_sequence.is_empty()
-            && self.ordered_numeric_sequence != other.ordered_numeric_sequence
-        {
-            return false;
+        if self.ordered_numeric_sequence != other.ordered_numeric_sequence {
+            return Err(StructuralMismatchReason::NumericSequenceMismatch);
         }
 
         // Numeric literals must match exactly
         if self.sorted_numeric_literals != other.sorted_numeric_literals {
-            return false;
+            return Err(StructuralMismatchReason::NumericLiteralMismatch);
         }
 
         // Temporal references must match exactly
         if self.temporal_tokens != other.temporal_tokens {
-            return false;
+            return Err(StructuralMismatchReason::TemporalMismatch);
         }
 
         // Proper noun entities must match exactly
         if self.entity_tokens != other.entity_tokens {
-            return false;
+            return Err(StructuralMismatchReason::EntityMismatch);
         }
 
         // Detect single-keyword entity/topic replacements (e.g. ethanol -> methanol, lodash -> express).
-        // Read-only verb synonyms collapse to one class token first, so
-        // "retrieve X" and "fetch X" are not treated as an entity swap.
+        // Read-only verb synonyms and verified temporal modifier synonyms collapse to one class token
+        // first, so "retrieve X"/"fetch X" and "previous quarter"/"last quarter" are not treated as entity swaps.
+        fn normalize_content(token: &str) -> &str {
+            StructuralFingerprint::verb_class(token)
+                .or_else(|| StructuralFingerprint::temporal_modifier_class(token))
+                .unwrap_or(token)
+        }
         let set1: HashSet<&str> = self
             .content_tokens
             .iter()
-            .map(|token| Self::verb_class(token).unwrap_or(token.as_str()))
+            .map(|token| normalize_content(token.as_str()))
             .collect();
         let set2: HashSet<&str> = other
             .content_tokens
             .iter()
-            .map(|token| Self::verb_class(token).unwrap_or(token.as_str()))
+            .map(|token| normalize_content(token.as_str()))
             .collect();
         let diff1: Vec<&&str> = set1.difference(&set2).collect();
         let diff2: Vec<&&str> = set2.difference(&set1).collect();
@@ -794,11 +1027,15 @@ impl StructuralFingerprint {
             let w1 = *diff1[0];
             let w2 = *diff2[0];
             if !w1.starts_with(w2) && !w2.starts_with(w1) {
-                return false;
+                return Err(StructuralMismatchReason::SingleKeywordSwap);
             }
         }
 
-        true
+        Ok(())
+    }
+
+    pub fn matches(&self, other: &Self) -> bool {
+        self.check_match(other).is_ok()
     }
 }
 
@@ -1233,6 +1470,95 @@ mod tests {
             !fp5.matches(&fp6),
             "2024 vs 2025 fiscal year shift must be rejected"
         );
+    }
+
+    #[test]
+    fn test_structural_guardrails_bounded_equivalence_and_rejection_policies() {
+        // 1. Same numerical value with reworded single-number expression -> ADMITTED
+        let num_a = StructuralFingerprint::extract(
+            "Approve reimbursement limit of $500 for travel policy A",
+        );
+        let num_b = StructuralFingerprint::extract(
+            "What is the allowed $500 travel expense cap under policy A?",
+        );
+        assert_eq!(
+            num_a.check_match(&num_b),
+            Ok(()),
+            "Same single numeric value with reworded phrasing must be admissible"
+        );
+
+        // Changed numerical value -> REJECTED
+        let num_c = StructuralFingerprint::extract(
+            "What is the allowed $999 travel expense cap under policy A?",
+        );
+        assert_eq!(
+            num_a.check_match(&num_c),
+            Err(StructuralMismatchReason::NumericLiteralMismatch)
+        );
+
+        // Comparative inequality inversion -> REJECTED
+        let cmp_a = StructuralFingerprint::extract(
+            "Describe why raft leader election requires majority quorum greater than 50 percent.",
+        );
+        let cmp_b = StructuralFingerprint::extract(
+            "Explain why raft split brain occurs if quorum is set to less than 50 percent.",
+        );
+        assert_eq!(
+            cmp_a.check_match(&cmp_b),
+            Err(StructuralMismatchReason::RoleBoundNumericMismatch)
+        );
+
+        // 2. Same temporal scope with different phrasing -> ADMITTED
+        let temp_a =
+            StructuralFingerprint::extract("What was the revenue in the previous quarter?");
+        let temp_b = StructuralFingerprint::extract(
+            "How much revenue did the company generate last quarter?",
+        );
+        assert_eq!(
+            temp_a.check_match(&temp_b),
+            Ok(()),
+            "Equivalent temporal scope ('previous quarter' vs 'last quarter') must be admissible"
+        );
+
+        let freq_a = StructuralFingerprint::extract("Generate daily backup summary for cluster");
+        let freq_b = StructuralFingerprint::extract("Generate each day backup summary for cluster");
+        assert_eq!(freq_a.check_match(&freq_b), Ok(()));
+
+        let q1_a = StructuralFingerprint::extract("Summarize Q1 2025 cloud expenditure");
+        let q1_b = StructuralFingerprint::extract("Summarize first quarter 2025 cloud expenditure");
+        assert_eq!(q1_a.check_match(&q1_b), Ok(()));
+
+        // Changed temporal scope -> REJECTED
+        let temp_curr =
+            StructuralFingerprint::extract("What was the revenue in the current quarter?");
+        assert_eq!(
+            temp_a.check_match(&temp_curr),
+            Err(StructuralMismatchReason::TemporalMismatch)
+        );
+        let q2_a = StructuralFingerprint::extract("Summarize Q2 2025 cloud expenditure");
+        assert_eq!(
+            q1_a.check_match(&q2_a),
+            Err(StructuralMismatchReason::TemporalMismatch)
+        );
+
+        // 3. Ordinary non-negation 'un-'/'dis-' words must not trigger NegationPolarityMismatch
+        let prep_a = StructuralFingerprint::extract(
+            "How does HIPAA define protected health information in electronic health records?",
+        );
+        let prep_b = StructuralFingerprint::extract(
+            "Under HIPAA regulations, what constitutes ePHI inside digital medical systems?",
+        );
+        assert_eq!(prep_a.check_match(&prep_b), Ok(()));
+
+        // 4. Embedded alphanumeric acronyms (B2B) must not be treated as numeric literals
+        let b2b_a = StructuralFingerprint::extract(
+            "Summarize mutual indemnification obligations in B2B SaaS agreements.",
+        );
+        let b2b_b = StructuralFingerprint::extract(
+            "Outline how reciprocal indemnity clauses allocate third-party claim liability in B2B SaaS contracts.",
+        );
+        assert_eq!(b2b_a.sorted_numeric_literals, Vec::<String>::new());
+        assert_eq!(b2b_a.check_match(&b2b_b), Ok(()));
     }
 
     #[test]

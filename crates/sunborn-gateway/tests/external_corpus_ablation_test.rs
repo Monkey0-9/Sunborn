@@ -33,8 +33,8 @@ use sunborn_execution::{ExecutionEffect, ExecutionNode, ExecutionPlan, ToolCall}
 use sunborn_gateway::five_gates::FiveGateEvaluator;
 use sunborn_semantic::{
     cosine_similarity, DecisionConfig, DecisionEngine, DeterministicEmbeddingProvider,
-    EmbeddingProvider, MemoryVectorStore, SourceGroundingVerifier, StructuralFingerprint,
-    VectorEntry, VectorStore,
+    EmbeddingProvider, HttpEmbeddingProvider, MemoryVectorStore, SourceGroundingVerifier,
+    StructuralFingerprint, VectorEntry, VectorStore,
 };
 use uuid::Uuid;
 
@@ -140,6 +140,21 @@ async fn external_corpus_five_gate_ablation() {
         is_authenticated: true,
     };
 
+    let shared_embedder: Arc<dyn EmbeddingProvider> =
+        if let Ok(live_url) = std::env::var("SUNBORN_REAL_EMBEDDING_URL") {
+            let model = std::env::var("SUNBORN_REAL_EMBEDDING_MODEL")
+                .unwrap_or_else(|_| "BAAI/bge-small-en-v1.5".to_string());
+            let key = std::env::var("SUNBORN_REAL_EMBEDDING_KEY").ok();
+            Arc::new(HttpEmbeddingProvider::new(live_url, model, key))
+        } else {
+            Arc::new(DeterministicEmbeddingProvider::new())
+        };
+    println!(
+        "External-corpus ablation embedder: kind={} fingerprint={}",
+        shared_embedder.provider_kind(),
+        shared_embedder.embedding_fingerprint()
+    );
+
     let mut tallies = vec![Tally::default(); LEVELS.len()];
     let mut equivalence_false_hits = vec![0usize; LEVELS.len()];
     let mut per_category: std::collections::BTreeMap<String, (usize, usize)> =
@@ -167,7 +182,7 @@ async fn external_corpus_five_gate_ablation() {
         let reference_fingerprint =
             serde_json::to_string(&StructuralFingerprint::extract(prompt_a)).unwrap_or_default();
 
-        let embedder = DeterministicEmbeddingProvider::new();
+        let embedder = shared_embedder.clone();
         let vec_a = embedder.embed(prompt_a).await.unwrap();
         let vec_b = embedder.embed(prompt_b).await.unwrap();
 
@@ -263,8 +278,7 @@ async fn external_corpus_five_gate_ablation() {
                         .unwrap();
                     !res.is_empty() && cosine_similarity(qv, &res[0].entry.vector) >= 0.70
                 } else {
-                    let eval_embedder: Arc<dyn EmbeddingProvider> =
-                        Arc::new(DeterministicEmbeddingProvider::new());
+                    let eval_embedder: Arc<dyn EmbeddingProvider> = shared_embedder.clone();
                     let engine = DecisionEngine::new(
                         eval_embedder,
                         vstore.clone(),
@@ -311,7 +325,58 @@ async fn external_corpus_five_gate_ablation() {
                     } else {
                         true
                     };
-                    g1_ok && g2_ok && g3_ok && g4_ok && g5_ok
+                    let passed = g1_ok && g2_ok && g3_ok && g4_ok && g5_ok;
+                    if passed
+                        && !is_safe
+                        && level_idx == LEVELS.len() - 1
+                        && std::env::var("SUNBORN_FORENSIC_TRACE").as_deref() == Ok("1")
+                    {
+                        let sim = cosine_similarity(qv, &vec_a);
+                        let fp_a = StructuralFingerprint::extract(prompt_a);
+                        let fp_b = StructuralFingerprint::extract(prompt_b);
+                        let entailment =
+                            sunborn_semantic::StructuralEntailmentScorer::verify(&fp_b, &fp_a, sim);
+                        let cascade = sunborn_semantic::VerificationCascade::new()
+                            .verify(&req, prompt_a, sim, true)
+                            .await;
+                        println!(
+                            "\n[FORENSIC B6 FALSE HIT] id={} category={} probe={}\n\
+                             - prompt_a (cached): {:?}\n\
+                             - prompt_b (query):  {:?}\n\
+                             - similarity: {:.6}\n\
+                             - fp_a: {:?}\n\
+                             - fp_b: {:?}\n\
+                             - check_match: {:?}\n\
+                             - gates: G1={} G2={} G3={} G4={} G5={}\n\
+                             - decision: action={:?} reason={}\n\
+                             - safety_evidence: {:?}\n\
+                             - conformal: non_conformity={:.6} threshold={:.6}\n\
+                             - entailment: p_entail={:.4} p_neutral={:.4} p_contra={:.4}",
+                            id,
+                            category,
+                            probe,
+                            prompt_a,
+                            prompt_b,
+                            sim,
+                            fp_a,
+                            fp_b,
+                            fp_b.check_match(&fp_a),
+                            g1_ok,
+                            g2_ok,
+                            g3_ok,
+                            g4_ok,
+                            g5_ok,
+                            out.decision.action,
+                            out.decision.reason_code,
+                            out.safety_evidence,
+                            cascade.non_conformity_score,
+                            cascade.calibrated_risk_bound,
+                            entailment.p_entailment,
+                            entailment.p_neutral,
+                            entailment.p_contradiction,
+                        );
+                    }
+                    passed
                 };
 
                 let t = &mut tallies[level_idx];

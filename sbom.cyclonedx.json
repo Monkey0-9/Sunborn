@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:79a3db5c-59ed-51e9-bec1-473ed15c2941",
+  "serialNumber": "urn:uuid:7ad866f1-962d-5f72-b6cf-cf787a36c6da",
   "version": 1,
   "metadata": {
     "component": {
@@ -2978,62 +2978,6 @@
       "name": "zmij",
       "version": "1.0.23",
       "purl": "pkg:cargo/zmij@1.0.23",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/clsx@2.1.1",
-      "name": "clsx",
-      "version": "2.1.1",
-      "purl": "pkg:npm/clsx@2.1.1",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/lucide-react@0.468.0",
-      "name": "lucide-react",
-      "version": "0.468.0",
-      "purl": "pkg:npm/lucide-react@0.468.0",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/motion@14.2.0",
-      "name": "motion",
-      "version": "14.2.0",
-      "purl": "pkg:npm/motion@14.2.0",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/next@15.1.0",
-      "name": "next",
-      "version": "15.1.0",
-      "purl": "pkg:npm/next@15.1.0",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/react-dom@19.0.0",
-      "name": "react-dom",
-      "version": "19.0.0",
-      "purl": "pkg:npm/react-dom@19.0.0",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/react@19.0.0",
-      "name": "react",
-      "version": "19.0.0",
-      "purl": "pkg:npm/react@19.0.0",
-      "scope": "required"
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/tailwind-merge@2.5.5",
-      "name": "tailwind-merge",
-      "version": "2.5.5",
-      "purl": "pkg:npm/tailwind-merge@2.5.5",
       "scope": "required"
     }
   ]

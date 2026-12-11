@@ -81,6 +81,7 @@ pub async fn ready(State(state): State<AppState>) -> impl IntoResponse {
             },
             "vector_store": {
                 "status": if vector_ok { "connected" } else { "unavailable" },
+                "backend": if state.is_qdrant_vector_active() { "qdrant" } else { "memory_ephemeral" },
                 "error": if vector_ok { None } else { Some("vector_store_unavailable_or_timed_out") }
             },
             "llm_origin": {
@@ -90,11 +91,14 @@ pub async fn ready(State(state): State<AppState>) -> impl IntoResponse {
             },
             "embedding_provider": {
                 "status": if embed_ok { "connected" } else { "unavailable" },
+                "kind": state.selected_embedder.provider_kind(),
+                "fingerprint": state.selected_embedder.embedding_fingerprint(),
                 "is_deterministic": state.selected_embedder.is_deterministic(),
                 "error": if embed_ok { None } else { Some("embedding_provider_unavailable_or_timed_out") }
             },
             "semantic_engine": {
-                "status": if vector_ok && embed_ok { "ready" } else { "degraded" }
+                "status": if !state.is_semantic_cache_enabled() { "disabled" } else if vector_ok && embed_ok { "ready" } else { "degraded" },
+                "enabled": state.is_semantic_cache_enabled()
             },
             "invalidation_bus": {
                 "status": if cache_ok && vector_ok { "ready" } else { "degraded" }
@@ -202,8 +206,16 @@ pub async fn metrics(State(state): State<AppState>) -> impl IntoResponse {
         "{output}\
          # HELP sunborn_semantic_eval_failures_total Semantic evaluations that failed and degraded to origin\n\
          # TYPE sunborn_semantic_eval_failures_total counter\n\
-         sunborn_semantic_eval_failures_total{{scope=\"process_local\"}} {}\n",
-        semantic_eval_failures()
+         sunborn_semantic_eval_failures_total{{scope=\"process_local\"}} {}\n\
+         # HELP sunborn_semantic_misses_total Semantic evaluations that found no candidate above threshold\n\
+         # TYPE sunborn_semantic_misses_total counter\n\
+         sunborn_semantic_misses_total{{scope=\"process_local\"}} {}\n\
+         # HELP sunborn_semantic_rejections_total Semantic candidates rejected by guardrails, freshness, proof, or policy gates\n\
+         # TYPE sunborn_semantic_rejections_total counter\n\
+         sunborn_semantic_rejections_total{{scope=\"process_local\"}} {}\n",
+        semantic_eval_failures(),
+        semantic_misses(),
+        semantic_rejections()
     );
 
     // Infrastructure gauges are read from live runtime state. Every series the

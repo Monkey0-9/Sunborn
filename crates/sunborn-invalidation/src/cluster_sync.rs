@@ -50,6 +50,12 @@ pub struct ClusterInvalidationMessage {
     /// Redis stream entry id. Empty for in-memory messages.
     #[serde(default)]
     pub stream_id: String,
+    /// Revoked API key hashes to evict from peer gateway registries.
+    #[serde(default)]
+    pub revoked_key_hashes: Vec<String>,
+    /// Revoked tenant IDs whose credentials must be evicted from peer gateway registries.
+    #[serde(default)]
+    pub revoked_tenant_ids: Vec<String>,
 }
 
 impl ClusterInvalidationMessage {
@@ -70,6 +76,8 @@ impl ClusterInvalidationMessage {
             monotonic_epoch,
             timestamp: Utc::now(),
             stream_id: String::new(),
+            revoked_key_hashes: Vec::new(),
+            revoked_tenant_ids: Vec::new(),
         }
     }
 }
@@ -402,6 +410,12 @@ pub fn create_cluster_transport(
 }
 
 /// Distributed Graph Synchronization Engine.
+/// Callback invoked on peer replicas when a credential revocation event arrives over the cluster bus.
+pub trait CredentialRevocationHook: Send + Sync {
+    fn on_revoke_key_hash(&self, key_hash: &str);
+    fn on_revoke_tenant(&self, tenant_id: &str);
+}
+
 pub struct DistributedGraphSyncEngine {
     pod_id: String,
     transport: Arc<dyn ClusterBroadcastTransport>,
@@ -409,6 +423,7 @@ pub struct DistributedGraphSyncEngine {
     exact_cache: Option<Arc<dyn ExactCacheStore>>,
     vector_store: Option<Arc<dyn VectorStore>>,
     epoch_manager: Option<Arc<EpochLeaseManager>>,
+    credential_hook: Option<Arc<dyn CredentialRevocationHook>>,
     messages_published: AtomicU64,
     messages_received: AtomicU64,
     echoes_suppressed: AtomicU64,
@@ -428,6 +443,7 @@ impl DistributedGraphSyncEngine {
             exact_cache: None,
             vector_store: None,
             epoch_manager: None,
+            credential_hook: None,
             messages_published: AtomicU64::new(0),
             messages_received: AtomicU64::new(0),
             echoes_suppressed: AtomicU64::new(0),
@@ -448,6 +464,37 @@ impl DistributedGraphSyncEngine {
     pub fn with_epoch_manager(mut self, epoch_manager: Arc<EpochLeaseManager>) -> Self {
         self.epoch_manager = Some(epoch_manager);
         self
+    }
+
+    pub fn with_credential_hook(mut self, hook: Arc<dyn CredentialRevocationHook>) -> Self {
+        self.credential_hook = Some(hook);
+        self
+    }
+
+    /// Broadcasts revoked API key hashes or tenant IDs to peer replicas.
+    pub async fn broadcast_credential_revocation(
+        &self,
+        tenant_id: TenantId,
+        key_hashes: Vec<String>,
+        tenant_ids: Vec<String>,
+    ) -> Result<()> {
+        if key_hashes.is_empty() && tenant_ids.is_empty() {
+            return Ok(());
+        }
+        let mut msg = ClusterInvalidationMessage::new(
+            self.pod_id.clone(),
+            tenant_id,
+            Vec::new(),
+            Vec::new(),
+            0,
+        );
+        msg.revoked_key_hashes = key_hashes;
+        msg.revoked_tenant_ids = tenant_ids;
+        self.transport
+            .publish(CLUSTER_INVALIDATION_CHANNEL, &msg)
+            .await?;
+        self.messages_published.fetch_add(1, Ordering::Relaxed);
+        Ok(())
     }
 
     pub fn pod_id(&self) -> &str {
@@ -521,6 +568,15 @@ impl DistributedGraphSyncEngine {
                 epoch_manager
                     .observe_epoch(*source_id, message.monotonic_epoch)
                     .await;
+            }
+        }
+
+        if let Some(ref hook) = self.credential_hook {
+            for key_hash in &message.revoked_key_hashes {
+                hook.on_revoke_key_hash(key_hash);
+            }
+            for tenant_id in &message.revoked_tenant_ids {
+                hook.on_revoke_tenant(tenant_id);
             }
         }
 

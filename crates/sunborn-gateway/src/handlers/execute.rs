@@ -866,11 +866,15 @@ pub async fn execute_request_inner(
         Option<serde_json::Value>,
         f32,
     )> = None;
+    let mut semantic_outcome_reason: Option<String> = None;
 
-    if g4_eval.passed
-        && state.is_semantic_cache_enabled()
-        && state.circuit_breaker.status().await != sunborn_cache::CircuitStatus::Open
-    {
+    if !g4_eval.passed {
+        semantic_outcome_reason = Some("SEMANTIC_BYPASSED_G4_EFFECTS".to_string());
+    } else if !state.is_semantic_cache_enabled() {
+        semantic_outcome_reason = Some("SEMANTIC_DISABLED".to_string());
+    } else if state.circuit_breaker.status().await == sunborn_cache::CircuitStatus::Open {
+        semantic_outcome_reason = Some("SEMANTIC_BYPASSED_CIRCUIT_OPEN".to_string());
+    } else {
         'semantic_eval: {
             let weights = &policy_sel.weights;
             let conformal_floor = if state.shadow_evaluator.observation_count() >= 30 {
@@ -894,6 +898,7 @@ pub async fn execute_request_inner(
             // so nothing else would reveal that the semantic tier is gone.
             if let Err(err) = &eval_result {
                 record_semantic_eval_failure();
+                semantic_outcome_reason = Some("SEMANTIC_EVAL_ERROR".to_string());
                 tracing::warn!(
                     request_id = %req.request_id.0,
                     error = %err,
@@ -901,7 +906,20 @@ pub async fn execute_request_inner(
                 );
             }
             if let Ok(outcome) = eval_result {
-                if outcome.decision.action == DecisionAction::Revalidate {
+                if outcome.decision.action == DecisionAction::OriginExecute {
+                    record_semantic_miss();
+                    semantic_outcome_reason = Some(if outcome.decision.reason_code.is_empty() {
+                        "SEMANTIC_MISS".to_string()
+                    } else {
+                        outcome.decision.reason_code.clone()
+                    });
+                } else if outcome.decision.action == DecisionAction::Revalidate {
+                    record_semantic_rejection();
+                    semantic_outcome_reason = Some(if outcome.decision.reason_code.is_empty() {
+                        "SEMANTIC_REVALIDATE".to_string()
+                    } else {
+                        format!("SEMANTIC_REVALIDATE:{}", outcome.decision.reason_code)
+                    });
                     if let (Some(mid), Some(mcontent)) =
                         (outcome.matched_id.clone(), outcome.matched_content.clone())
                     {
@@ -922,6 +940,9 @@ pub async fn execute_request_inner(
                         let cert = match outcome.matched_certificate {
                             Some(c) => c,
                             None => {
+                                record_semantic_rejection();
+                                semantic_outcome_reason =
+                                    Some("SEMANTIC_REJECTED_NO_CERT".to_string());
                                 tracing::warn!(
                                     request_id = %req.request_id.0,
                                     "Semantic cache match lacks a verified ReuseCertificate -> Treating as MISS and falling through to origin"
@@ -952,6 +973,8 @@ pub async fn execute_request_inner(
                                 &cert.source_snapshots,
                             );
                         if !is_fresh {
+                            record_semantic_rejection();
+                            semantic_outcome_reason = Some("SEMANTIC_REJECTED_STALE".to_string());
                             tracing::warn!(
                                 request_id = %req.request_id.0,
                                 "Semantic cache candidate dependencies/temporal state stale -> Treating as MISS and falling through to origin"
@@ -1023,6 +1046,8 @@ pub async fn execute_request_inner(
                             ),
                         };
                         if let Err(admissibility_err) = admissibility {
+                            record_semantic_rejection();
+                            semantic_outcome_reason = Some("SEMANTIC_REJECTED_PROOF".to_string());
                             tracing::warn!(
                                 request_id = %req.request_id.0,
                                 error = %admissibility_err,
@@ -1054,6 +1079,9 @@ pub async fn execute_request_inner(
                             if state.lifecycle_manager.is_quarantined(mid)
                                 || state.quarantine_pool.is_quarantined(mid)
                             {
+                                record_semantic_rejection();
+                                semantic_outcome_reason =
+                                    Some("SEMANTIC_REJECTED_QUARANTINED".to_string());
                                 tracing::warn!(
                                     request_id = %req.request_id.0,
                                     matched_id = %mid,
@@ -1093,6 +1121,9 @@ pub async fn execute_request_inner(
                                             quarantined_at: Utc::now(),
                                         },
                                     );
+                                    record_semantic_rejection();
+                                    semantic_outcome_reason =
+                                        Some("SEMANTIC_REJECTED_QUARANTINED".to_string());
                                     break 'semantic_eval;
                                 }
                             }
@@ -1100,6 +1131,9 @@ pub async fn execute_request_inner(
 
                         if let Err(ground_err) = verify_response_grounding(&req, &decrypted_content)
                         {
+                            record_semantic_rejection();
+                            semantic_outcome_reason =
+                                Some("SEMANTIC_REJECTED_GROUNDING".to_string());
                             tracing::warn!(
                                 request_id = %req.request_id.0,
                                 reason = %ground_err,
@@ -1150,6 +1184,9 @@ pub async fn execute_request_inner(
                             g5_sem,
                         );
                         if !five_gates.eligible_reuse {
+                            record_semantic_rejection();
+                            semantic_outcome_reason =
+                                Some("SEMANTIC_REJECTED_G2_CONTEXT".to_string());
                             tracing::warn!(
                                 request_id = %req.request_id.0,
                                 g2_reason = %five_gates.g2_context_authorization.reason_code,
@@ -1197,6 +1234,7 @@ pub async fn execute_request_inner(
                                 "Semantic cache HIT (C2)"
                             );
                             state.record_semantic_hit();
+                            state.record_semantic_reason("SEMANTIC_HIT");
 
                             if let Some(trigger) =
                                 state.learning_controller.record_canary_observation(
@@ -1903,6 +1941,13 @@ pub async fn execute_request_inner(
         origin_g5,
     );
 
+    let final_reason_code = if is_shadow_hit {
+        "SHADOW_MODE_ORIGIN_EXECUTED".to_string()
+    } else {
+        semantic_outcome_reason.unwrap_or_else(|| "NO_CACHE_ENTRY_FOUND".to_string())
+    };
+    state.record_semantic_reason(&final_reason_code);
+
     let resp = ResponseEnvelope {
         request_id: req.request_id,
         tenant_id: req.tenant_id,
@@ -1912,11 +1957,7 @@ pub async fn execute_request_inner(
             cache_path: CachePath::Miss,
             confidence: 1.0,
             risk_score: 0.0,
-            reason_code: if is_shadow_hit {
-                "SHADOW_MODE_ORIGIN_EXECUTED".to_string()
-            } else {
-                "NO_CACHE_ENTRY_FOUND".to_string()
-            },
+            reason_code: final_reason_code,
             latency_saved_ms: None,
             policy_version: Some(state.learning_controller.get_active_policy_version()),
             policy_id: Some(state.learning_controller.get_active_policy_id()),

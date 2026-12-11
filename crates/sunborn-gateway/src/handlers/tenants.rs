@@ -228,6 +228,15 @@ pub async fn crypto_shred_tenant(
         .temporal_engine
         .bump_permission_version(AppState::tenant_permission_scope_uuid(&payload.tenant_id));
     let _credentials_revoked = state.api_key_registry.revoke_tenant_keys(&tenant);
+    if let Some(ref sync) = state.cluster_sync_engine {
+        let _ = sync
+            .broadcast_credential_revocation(
+                tenant.clone(),
+                Vec::new(),
+                vec![payload.tenant_id.clone()],
+            )
+            .await;
+    }
     if let Err(err) = state
         .postgres_db
         .revoke_tenant_credentials(&payload.tenant_id)

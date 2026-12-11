@@ -128,6 +128,27 @@ pub struct AppState {
 }
 
 #[derive(Default)]
+struct GatewayCredentialRevocationHook {
+    api_key_registry: Arc<ApiKeyRegistry>,
+    temporal_engine: Arc<sunborn_freshness::TemporalValidityEngine>,
+}
+
+impl sunborn_invalidation::cluster_sync::CredentialRevocationHook
+    for GatewayCredentialRevocationHook
+{
+    fn on_revoke_key_hash(&self, key_hash: &str) {
+        self.api_key_registry.revoke_key_hash(key_hash);
+    }
+
+    fn on_revoke_tenant(&self, tenant_id: &str) {
+        self.api_key_registry
+            .revoke_tenant_keys(&sunborn_core::TenantId::new(tenant_id));
+        self.temporal_engine
+            .bump_permission_version(AppState::tenant_permission_scope_uuid(tenant_id));
+    }
+}
+
+#[derive(Default)]
 pub struct LocalDiagnostics {
     pub exact_hits: std::sync::atomic::AtomicU64,
     pub semantic_hits: std::sync::atomic::AtomicU64,
@@ -135,6 +156,7 @@ pub struct LocalDiagnostics {
     pub last_vault_reload_utc: RwLock<Option<String>>,
     pub last_snapshot_persist_utc: RwLock<Option<String>>,
     pub last_snapshot_restored: RwLock<Option<(usize, usize)>>,
+    pub last_semantic_reason: RwLock<Option<String>>,
 }
 
 impl AppState {
@@ -577,7 +599,13 @@ impl AppState {
                     )
                     .with_exact_cache(selected_cache.clone())
                     .with_vector_store(selected_vector.clone())
-                    .with_epoch_manager(epoch_lease_manager.clone()),
+                    .with_epoch_manager(epoch_lease_manager.clone())
+                    .with_credential_hook(Arc::new(
+                        GatewayCredentialRevocationHook {
+                            api_key_registry: api_key_registry.clone(),
+                            temporal_engine: temporal_engine.clone(),
+                        },
+                    )),
                 );
                 drop(engine.clone().start_listener());
                 Some(engine)
@@ -1042,6 +1070,59 @@ impl AppState {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
+    pub fn record_semantic_reason(&self, reason: &str) {
+        *write_lock(&self.local_diagnostics.last_semantic_reason) = Some(reason.to_string());
+    }
+
+    /// Logs a structured startup diagnostic summary of active cache, vector, database,
+    /// and embedding backends, warning explicitly when ephemeral or deterministic defaults are active.
+    pub fn log_startup_diagnostics(&self) {
+        let semantic_enabled = self.is_semantic_cache_enabled();
+        let exact_enabled = self.is_exact_cache_enabled();
+        let embedder_kind = self.selected_embedder.provider_kind();
+        let embedder_fp = self.selected_embedder.embedding_fingerprint();
+        let vector_backend = if self.is_qdrant_vector_active() {
+            "qdrant"
+        } else {
+            "memory_ephemeral"
+        };
+        let cache_backend = if self.is_dragonfly_cache_active() {
+            "dragonfly"
+        } else {
+            "memory_ephemeral"
+        };
+        let db_backend = if self.is_postgres_db_active() {
+            "postgres"
+        } else {
+            "memory_ephemeral"
+        };
+
+        tracing::info!(
+            exact_cache_enabled = exact_enabled,
+            semantic_cache_enabled = semantic_enabled,
+            embedding_provider = embedder_kind,
+            embedding_fingerprint = %embedder_fp,
+            vector_backend = vector_backend,
+            cache_backend = cache_backend,
+            db_backend = db_backend,
+            origin_mode = if self.origin_provider.is_mock() { "mock" } else { "live_upstream" },
+            "Sunborn gateway backend configuration initialized"
+        );
+
+        if semantic_enabled && self.is_deterministic_embedder() {
+            tracing::warn!(
+                embedding_fingerprint = %embedder_fp,
+                "Semantic cache is using DeterministicEmbeddingProvider (LSH); paraphrase generalization is severely limited without SUNBORN_EMBEDDING_URL"
+            );
+        }
+        if semantic_enabled && !self.is_qdrant_vector_active() {
+            tracing::warn!(
+                vector_backend = vector_backend,
+                "Semantic cache is using in-memory MemoryVectorStore; vector entries will not persist across restarts or sync across replicas without Qdrant"
+            );
+        }
+    }
+
     pub async fn local_diagnostics_snapshot(&self) -> serde_json::Value {
         let exact_hits = self
             .local_diagnostics
@@ -1080,10 +1161,25 @@ impl AppState {
             .last_snapshot_restored
             .read()
             .unwrap_or_else(|e| e.into_inner());
+        let last_semantic_reason = self
+            .local_diagnostics
+            .last_semantic_reason
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
 
         serde_json::json!({
             "exact_hits": exact_hits,
             "semantic_hits": semantic_hits,
+            "semantic_misses": crate::handlers::semantic_misses(),
+            "semantic_rejections": crate::handlers::semantic_rejections(),
+            "semantic_eval_failures": crate::handlers::semantic_eval_failures(),
+            "last_semantic_reason": last_semantic_reason,
+            "semantic_cache_enabled": self.is_semantic_cache_enabled(),
+            "embedding_provider": self.selected_embedder.provider_kind(),
+            "embedding_fingerprint": self.selected_embedder.embedding_fingerprint(),
+            "is_deterministic_embedder": self.is_deterministic_embedder(),
+            "vector_backend": if self.is_qdrant_vector_active() { "qdrant" } else { "memory_ephemeral" },
             "origin_requests": origin_requests,
             "cache_hit_rate": (hit_rate * 10000.0).round() / 10000.0,
             "exact_cache_entries": exact_entries,

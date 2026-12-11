@@ -470,7 +470,9 @@ async fn auth_inner(
                 .and_then(|h| h.strip_prefix("Bearer "))
         });
 
-    let registry = get_global_registry();
+    let registry = state
+        .map(|s| s.api_key_registry.as_ref())
+        .unwrap_or_else(|| get_global_registry());
 
     match api_key {
         Some(key) => {

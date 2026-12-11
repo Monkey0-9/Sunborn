@@ -44,6 +44,8 @@ static SEMANTIC_HITS: AtomicU64 = AtomicU64::new(0);
 /// Without this an embedding/vector outage is invisible: requests still succeed,
 /// so neither latency nor error rate reveals that the cache tier is gone.
 static SEMANTIC_EVAL_FAILURES: AtomicU64 = AtomicU64::new(0);
+static SEMANTIC_MISSES: AtomicU64 = AtomicU64::new(0);
+static SEMANTIC_REJECTIONS: AtomicU64 = AtomicU64::new(0);
 static CACHE_MISSES: AtomicU64 = AtomicU64::new(0);
 static RATE_LIMITED_TOTAL: AtomicU64 = AtomicU64::new(0);
 static SPEND_VELOCITY_REJECTIONS_TOTAL: AtomicU64 = AtomicU64::new(0);
@@ -125,6 +127,24 @@ pub fn semantic_eval_failures() -> u64 {
 
 pub(crate) fn record_semantic_eval_failure() {
     SEMANTIC_EVAL_FAILURES.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Number of semantic evaluations that found no candidate above threshold.
+pub fn semantic_misses() -> u64 {
+    SEMANTIC_MISSES.load(Ordering::Relaxed)
+}
+
+pub(crate) fn record_semantic_miss() {
+    SEMANTIC_MISSES.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Number of semantic candidates rejected by guardrails, freshness, proof, or policy gates.
+pub fn semantic_rejections() -> u64 {
+    SEMANTIC_REJECTIONS.load(Ordering::Relaxed)
+}
+
+pub(crate) fn record_semantic_rejection() {
+    SEMANTIC_REJECTIONS.fetch_add(1, Ordering::Relaxed);
 }
 
 pub fn init_metrics() {

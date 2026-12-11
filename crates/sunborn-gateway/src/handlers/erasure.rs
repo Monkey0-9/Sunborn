@@ -294,6 +294,15 @@ pub async fn delete_tenant(
     // Milestone 8 - Revoke tenant credentials & clear quota ledger
     if task.current_step == "LEARNING_STORE_PURGED" {
         let _credentials_revoked = state.api_key_registry.revoke_tenant_keys(&tenant);
+        if let Some(ref sync) = state.cluster_sync_engine {
+            let _ = sync
+                .broadcast_credential_revocation(
+                    tenant.clone(),
+                    Vec::new(),
+                    vec![tenant_id.clone()],
+                )
+                .await;
+        }
         state.quota_ledger.remove_tenant(&tenant_id).await;
         task.current_step = "CREDENTIALS_AND_QUOTA_CLEARED".to_string();
         state

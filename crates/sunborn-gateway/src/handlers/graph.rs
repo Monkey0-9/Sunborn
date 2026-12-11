@@ -382,6 +382,8 @@ pub async fn invalidate_graph_causal(
             monotonic_epoch: highest_epoch,
             timestamp: Utc::now(),
             stream_id: String::new(),
+            revoked_key_hashes: Vec::new(),
+            revoked_tenant_ids: Vec::new(),
         };
         match transport.publish(CLUSTER_INVALIDATION_CHANNEL, &msg).await {
             Ok(_) => {

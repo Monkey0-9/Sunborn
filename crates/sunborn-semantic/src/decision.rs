@@ -121,7 +121,8 @@ impl VerificationCascade {
         let query_fp = StructuralFingerprint::extract(&req.prompt);
         let candidate_fp = StructuralFingerprint::extract(candidate_prompt);
 
-        let structural_match = query_fp.matches(&candidate_fp);
+        let structural_check = query_fp.check_match(&candidate_fp);
+        let structural_match = structural_check.is_ok();
         let negation_match = query_fp.negation_polarity_bit == candidate_fp.negation_polarity_bit;
         let numeric_match =
             query_fp.sorted_numeric_literals == candidate_fp.sorted_numeric_literals;
@@ -144,8 +145,8 @@ impl VerificationCascade {
             return VerificationCascadeResult {
                 passed_stage: CascadeStage::Stage2StructuralGuardrails,
                 is_eligible_for_reuse: false,
-                reason_code: if !structural_match {
-                    "STAGE2_STRUCTURAL_GUARDRAIL_VIOLATION".to_string()
+                reason_code: if let Err(mismatch) = structural_check {
+                    mismatch.reason_code().to_string()
                 } else if !entailment_valid {
                     "STAGE2_CROSS_ENCODER_CONTRADICTION_DETECTED".to_string()
                 } else {

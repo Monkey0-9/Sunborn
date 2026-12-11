@@ -723,9 +723,7 @@ impl VectorStore for QdrantVectorStore {
         // Qdrant point ids are UUIDs; reuse the exact canonical deterministic UUID derived at
         // insert time so invalidation actually deletes the indexed point (P0-02).
         let point_uuid = canonical_qdrant_point_id(id);
-        let delete_payload = serde_json::json!({
-            "points": [point_uuid]
-        });
+        let delete_payload = serde_json::json!({ "points": [point_uuid] });
         match self.client.post(&url).json(&delete_payload).send().await {
             Ok(resp) if resp.status().is_success() => Ok(true),
             Ok(resp) => {
