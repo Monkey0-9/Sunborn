@@ -156,11 +156,19 @@ export async function fetchStackSnapshot(settings: LiveSettings): Promise<StackS
 
 export async function checkHealth(settings: LiveSettings): Promise<{ ok: boolean; detail: string }> {
   const base = cleanBase(settings.baseUrl);
+  if (!settings.apiKey.trim()) {
+    return { ok: false, detail: "Enter a Sunborn API key to test live requests." };
+  }
   try {
-    const res = await fetch(`${base}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${base}/v1/models`, {
+      cache: "no-store",
+      headers: { "x-api-key": settings.apiKey.trim() },
+      signal: AbortSignal.timeout(4000),
+    });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, detail: `HTTP ${res.status}` };
-    return { ok: true, detail: `${body.service || "sunborn-gateway"} ${body.version || ""} is ${body.status || "up"}`.trim() };
+    if (!res.ok) return { ok: false, detail: res.status === 401 || res.status === 403 ? "The gateway rejected this API key." : `HTTP ${res.status}` };
+    if (!Array.isArray(body.data)) return { ok: false, detail: "The gateway returned an unexpected models response." };
+    return { ok: true, detail: "Gateway is reachable and the API key works." };
   } catch (err) {
     return { ok: false, detail: explainNetworkError(base, err).message };
   }
