@@ -18,7 +18,7 @@ to `site/src/lib/live.ts` predates this request and is preserved unchanged.
   Secrets are stored in ignored `.env.docker-client`, never printed in the banner.
 - An `unhealthy` container is no longer accepted because its status contains the
   substring `healthy`. Stopped containers also fail the check. Startup fails when
-  health, endpoint, or workload verification fails. Four launcher regression tests
+  health, endpoint, or workload verification fails. Five launcher regression tests
   cover container states and failure propagation.
 - Docker builds accept the source revision and record the Rust compiler version.
   The launcher stamps Git HEAD and a dirty suffix for a modified checkout.
@@ -34,11 +34,11 @@ to `site/src/lib/live.ts` predates this request and is preserved unchanged.
 - Saved desktop cache preferences no longer override explicit deployment disable flags; the local-control regression suite passes.
 - Learning threshold tests now use fixed similarity fixtures instead of model-dependent synonym assumptions.
 - Focused Rust tenant-admission and enterprise kill-switch regressions: passed.
-- Launcher unit tests: 4 passed.
+- Launcher unit tests: 5 passed.
 - Initial launcher execution: all five containers healthy; five HTTP probes passed;
   tenant provisioning, credential creation and workload request passed.
-- Current workspace suite and rebuilt gateway verification: see the final task
-  result; do not infer completion from the historical November results.
+- Rebuilt Docker gateway verified: all five services healthy; workload request 200; unprovisioned admin workload 403; source revision and Rust compiler reported by /version. Frontend container and source hash unchanged.
+- Full workspace suite and remote CI results are tracked on PR #43; historical November results do not establish current correctness.
 
 ## Remaining work and required evidence
 

@@ -57,6 +57,7 @@ htmlcov/
 *~
 
 # Secrets / infra state
+/config/secret_key
 *.pem
 *.key
 *.pfx
