@@ -147,8 +147,14 @@ done
 [ "${SEEDED}" = "1" ] || fail "Failed to seed test tenant and application into PostgreSQL"
 
 echo "=== 3/7: start two independent gateway replicas ==="
+# Each mode recreates PostgreSQL and its tenant keys. Desktop snapshots from a
+# previous mode must not be restored under the new keys (authentication failure).
+# Keep all generated local state under target, isolated from operator settings.
+LOCAL_STATE_DIR="$(mktemp -d "${ROOT_DIR}/target/dist-local-${MODE}-XXXXXX")"
 COMMON_ENV=(
     "SUNBORN_ENV=development"
+    "SUNBORN_LOCAL_SETTINGS_PATH=${LOCAL_STATE_DIR}/settings.json"
+    "SUNBORN_LOCAL_CACHE_DIR=${LOCAL_STATE_DIR}/cache"
     "SUNBORN_DB_BACKEND=postgres"
     "POSTGRES_URL=postgres://sunborn:sunborn_dist_test_password@127.0.0.1:55432/sunborn"
     "SUNBORN_CACHE_BACKEND=memory"
