@@ -7,6 +7,18 @@ import docker_launch
 
 
 class DockerHealthTests(unittest.TestCase):
+    def test_source_archive_can_build_without_git(self):
+        calls = []
+        def run(command, **kwargs):
+            if command[0] == "git":
+                raise FileNotFoundError("git")
+            calls.append(kwargs)
+            return subprocess.CompletedProcess(command, 0)
+        with patch.dict(docker_launch.os.environ, {}, clear=True), \
+             patch.object(docker_launch.subprocess, "run", side_effect=run):
+            self.assertTrue(docker_launch.run_compose_up(build=True))
+        self.assertEqual(calls[0]["env"]["SUNBORN_GIT_SHA"], "source-archive")
+
     def check_health(self, health, state="running"):
         result = subprocess.CompletedProcess([], 0, json.dumps({
             "Name": "gateway", "Health": health, "State": state,

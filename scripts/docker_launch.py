@@ -192,15 +192,20 @@ def run_compose_up(services: list[str] | None = None, build: bool = False) -> bo
     log_info(f"Executing: {' '.join(cmd)}")
     build_env = os.environ.copy()
     if build and not build_env.get("SUNBORN_GIT_SHA"):
-        revision = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=str(ROOT_DIR),
-            capture_output=True, text=True, check=True,
-        )
-        build_env["SUNBORN_GIT_SHA"] = revision.stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=str(ROOT_DIR),
-                               capture_output=True, text=True, check=True)
-        if dirty.stdout.strip():
-            build_env["SUNBORN_GIT_SHA"] += "-dirty"
+        build_env["SUNBORN_GIT_SHA"] = "source-archive"
+        try:
+            revision = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=str(ROOT_DIR),
+                capture_output=True, text=True, check=False,
+            )
+            if revision.returncode == 0:
+                build_env["SUNBORN_GIT_SHA"] = revision.stdout.strip()
+                dirty = subprocess.run(["git", "status", "--porcelain"], cwd=str(ROOT_DIR),
+                                       capture_output=True, text=True, check=True)
+                if dirty.stdout.strip():
+                    build_env["SUNBORN_GIT_SHA"] += "-dirty"
+        except FileNotFoundError:
+            pass  # A downloaded ZIP needs Docker and Python, not a Git installation.
     proc = subprocess.run(cmd, cwd=str(ROOT_DIR), env=build_env)
     return proc.returncode == 0
 

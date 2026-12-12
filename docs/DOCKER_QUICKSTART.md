@@ -56,5 +56,6 @@ docker compose up -d --no-deps gateway
 ```
 
 Check <http://localhost:8080/version> for the source revision and Rust compiler.
-Production Compose requires an explicit source revision; source archive builds
-must supply `SUNBORN_GIT_SHA` themselves.
+Production Compose requires an explicit source revision. Local source archives
+without Git are labelled `source-archive`; set `SUNBORN_GIT_SHA` explicitly when
+you know their source revision.
