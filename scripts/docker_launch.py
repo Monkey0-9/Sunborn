@@ -15,6 +15,7 @@ Zero external Python dependencies (pure standard library).
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import secrets
@@ -316,7 +317,7 @@ def prepare_local_access() -> bool:
     if settings.get("SUNBORN_ENV", "development") != "development":
         log_info("Local demo credentials are only prepared in development mode.")
         return True
-    base = "http://127.0.0.1:" + settings.get("GATEWAY_PORT", "8080")
+    port = int(settings.get("GATEWAY_PORT", "8080"))
     admin = settings.get("SUNBORN_ADMIN_KEY", "")
     if not admin:
         log_error("Set SUNBORN_ADMIN_KEY in .env before preparing local access.")
@@ -324,10 +325,17 @@ def prepare_local_access() -> bool:
     key_file = ROOT_DIR / ".env.docker-client"
     key = key_file.read_text().strip().split("=", 1)[1] if key_file.exists() else "sb_local_" + secrets.token_hex(32)
     def post(route, data, token):
-        request = urllib.request.Request(base + route, data=json.dumps(data).encode(),
-            headers={"Content-Type": "application/json", "x-api-key": token})
-        with urllib.request.urlopen(request, timeout=20) as response:
-            return json.load(response)
+        # Fixed loopback transport: never follow redirects carrying credentials.
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            connection.request("POST", route, body=json.dumps(data),
+                headers={"Content-Type": "application/json", "x-api-key": token})
+            response = connection.getresponse()
+            if response.status != 200:
+                raise RuntimeError(f"{route}: HTTP {response.status}")
+            return json.loads(response.read())
+        finally:
+            connection.close()
     try:
         post("/v1/governance/provision", {"tenant_id": "local-playground"}, admin)
         # Preserve an existing credential, including its revocation/expiry policy.
