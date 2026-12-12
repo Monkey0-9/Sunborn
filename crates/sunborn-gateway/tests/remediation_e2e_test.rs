@@ -28,6 +28,39 @@ use sunborn_gateway::{
 use tower::ServiceExt;
 use uuid::Uuid;
 
+// These tests exercise threshold policy, so hold similarity at a known boundary
+// instead of relying on a particular lexical model's treatment of synonyms.
+struct ThresholdFixtureEmbedder;
+
+#[async_trait::async_trait]
+impl sunborn_semantic::EmbeddingProvider for ThresholdFixtureEmbedder {
+    async fn embed(&self, text: &str) -> sunborn_core::Result<Vec<f32>> {
+        let mut vector = vec![0.0; 384];
+        let similarity = if text.starts_with("Describe") {
+            0.94_f32
+        } else {
+            1.0_f32
+        };
+        vector[0] = similarity;
+        vector[1] = (1.0 - similarity * similarity).sqrt();
+        Ok(vector)
+    }
+    fn embedding_fingerprint(&self) -> String {
+        "threshold-fixture:v1".into()
+    }
+}
+
+fn threshold_test_state() -> AppState {
+    let mut state = AppState::new(AppConfig::default());
+    state.selected_embedder = std::sync::Arc::new(ThresholdFixtureEmbedder);
+    state.decision_engine = std::sync::Arc::new(sunborn_semantic::DecisionEngine::new(
+        state.selected_embedder.clone(),
+        state.vector_store.clone(),
+        sunborn_semantic::DecisionConfig::default(),
+    ));
+    state
+}
+
 fn make_sound_candidate(version: u32, sim_thresh: f32) -> CandidatePolicy {
     CandidatePolicy {
         policy_id: format!("policy-v{}-test", version),
@@ -346,7 +379,7 @@ async fn test_source_evidence_grounding_and_snapshot_hash_enforcement_in_gateway
 
 #[tokio::test]
 async fn test_automatic_revalidation_shadow_pipeline_emits_signed_feedback() {
-    let state = AppState::new(AppConfig::default());
+    let state = threshold_test_state();
     let app = create_router(state.clone());
 
     let tenant = "tenant-auto-shadow";
@@ -438,7 +471,7 @@ async fn test_automatic_revalidation_shadow_pipeline_emits_signed_feedback() {
 
 #[tokio::test]
 async fn test_non_exchangeable_conformal_calibrator_governs_live_semantic_admission_after_burnin() {
-    let state = AppState::new(AppConfig::default());
+    let state = threshold_test_state();
     let app = create_router(state.clone());
 
     let tenant = "tenant-conformal-live";

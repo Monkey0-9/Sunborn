@@ -1,7 +1,9 @@
 # Prelaunch Checklist
 
+**Release decision: LOCAL VALIDATION - BETA GATED.**
+
 **Owner:** release authority, with SRE and Security
-**Status:** Stage 0 Pilot APPROVED & 100% in-tree verified; Stage 1 Beta & Stage 2 Public Launch GATED on external staging
+**Status:** Stage 0 local validation (historical pilot approval is not current release evidence) & 100% in-tree verified; Stage 1 Beta & Stage 2 Public Launch GATED on external staging
 **Authority for current status:** [`docs/STATUS.md`](../STATUS.md)
 
 Part of the [launch package](README.md).

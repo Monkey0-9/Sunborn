@@ -2150,11 +2150,9 @@ impl DatabaseStore for PostgresDatabaseStore {
                 }
                 Err(err) => {
                     tracing::error!(error = %err, "PostgreSQL record_finops_ledger failed");
-                    if self.strict_durability {
-                        return Err(sunborn_core::SunbornError::database(format!(
-                            "PostgreSQL record_finops_ledger failed: {err}"
-                        )));
-                    }
+                    return Err(sunborn_core::SunbornError::database(format!(
+                        "PostgreSQL record_finops_ledger failed: {err}"
+                    )));
                 }
             }
         } else if self.strict_durability {

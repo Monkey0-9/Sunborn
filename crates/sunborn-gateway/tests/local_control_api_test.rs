@@ -11,6 +11,31 @@ use tower::ServiceExt;
 static LOCAL_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
+async fn deployment_cache_flags_override_saved_desktop_preferences() {
+    let _guard = LOCAL_TEST_MUTEX.lock().await;
+    let file = std::env::temp_dir().join(format!("sunborn-settings-{}.json", uuid::Uuid::new_v4()));
+    std::fs::write(&file, r#"{"default_spend_ceiling_usd":10,"exact_cache_enabled":true,"semantic_cache_enabled":true}"#).unwrap();
+    std::env::set_var("SUNBORN_LOCAL_SETTINGS_PATH", &file);
+    std::env::set_var("SUNBORN_DISABLE_EXACT_CACHE", "true");
+    std::env::set_var("SUNBORN_DISABLE_SEMANTIC_CACHE", "true");
+    let mut config = AppConfig::default();
+    config.cache.exact_cache_enabled = false;
+    config.cache.semantic_cache_enabled = false;
+    let state = AppState::new(config);
+    sunborn_gateway::handlers::apply_local_settings_from_disk(&state);
+    let exact = state.is_exact_cache_enabled();
+    let semantic = state.is_semantic_cache_enabled();
+    std::env::remove_var("SUNBORN_LOCAL_SETTINGS_PATH");
+    std::env::remove_var("SUNBORN_DISABLE_EXACT_CACHE");
+    std::env::remove_var("SUNBORN_DISABLE_SEMANTIC_CACHE");
+    std::fs::remove_file(file).unwrap();
+    assert!(
+        !exact && !semantic,
+        "saved preferences must not re-enable disabled caches"
+    );
+}
+
+#[tokio::test]
 async fn test_local_byok_control_endpoints_lifecycle() {
     let _guard = LOCAL_TEST_MUTEX.lock().await;
     // In local non-production mode, local endpoints can be accessed directly

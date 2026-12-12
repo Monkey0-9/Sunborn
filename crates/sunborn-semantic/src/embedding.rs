@@ -329,13 +329,12 @@ impl ConceptHashEmbeddingProvider {
             "disadvantage" | "disadvantages" | "drawback" | "drawbacks" | "con" | "cons" => {
                 "drawback"
             }
-            "maintain" | "maintaining" | "maintains" | "maintained" | "sustain"
-            | "sustaining" | "sustains" | "sustained" | "preserve" | "preserving"
-            | "preserves" | "preserved" => "maintain",
-            "improve" | "improving" | "improves" | "improved" | "enhance" | "enhancing"
-            | "enhances" | "enhanced" | "boost" | "boosting" | "boosts" | "boosted" => {
-                "improve"
+            "maintain" | "maintaining" | "maintains" | "maintained" | "sustain" | "sustaining"
+            | "sustains" | "sustained" | "preserve" | "preserving" | "preserves" | "preserved" => {
+                "maintain"
             }
+            "improve" | "improving" | "improves" | "improved" | "enhance" | "enhancing"
+            | "enhances" | "enhanced" | "boost" | "boosting" | "boosts" | "boosted" => "improve",
             "drink" | "drinking" | "drinks" | "drank" | "consume" | "consuming" | "consumes"
             | "consumed" | "consum" | "consumption" | "intake" => "drink",
             "enough" | "sufficient" | "sufficiently" | "adequate" | "adequately" | "plenty" => {
@@ -370,18 +369,118 @@ impl ConceptHashEmbeddingProvider {
     /// those separately, so the vector only measures topical overlap.
     pub fn canonical_tokens(text: &str) -> Vec<String> {
         const STOPWORDS: &[&str] = &[
-            "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "am",
-            "do", "does", "did", "done", "have", "has", "had", "of", "to", "in", "on",
-            "at", "for", "by", "with", "from", "as", "and", "or", "but", "if", "then",
-            "so", "than", "that", "this", "these", "those", "it", "its", "i", "me", "my",
-            "you", "your", "we", "our", "they", "them", "their", "he", "she", "his", "her",
-            "what", "which", "who", "whom", "how", "why", "when", "where", "can", "could",
-            "would", "should", "will", "shall", "may", "might", "must", "please", "tell",
-            "explain", "give", "show", "provide", "provides", "provided", "providing",
-            "offer", "offers", "offered", "offering", "about", "into", "over", "under", "up",
-            "down", "out", "just", "also", "some", "any", "all", "each", "every", "there",
-            "here", "very", "really", "not", "no", "never", "without", "none", "nothing",
-            "cannot", "neither", "nor",
+            "a",
+            "an",
+            "the",
+            "is",
+            "are",
+            "was",
+            "were",
+            "be",
+            "been",
+            "being",
+            "am",
+            "do",
+            "does",
+            "did",
+            "done",
+            "have",
+            "has",
+            "had",
+            "of",
+            "to",
+            "in",
+            "on",
+            "at",
+            "for",
+            "by",
+            "with",
+            "from",
+            "as",
+            "and",
+            "or",
+            "but",
+            "if",
+            "then",
+            "so",
+            "than",
+            "that",
+            "this",
+            "these",
+            "those",
+            "it",
+            "its",
+            "i",
+            "me",
+            "my",
+            "you",
+            "your",
+            "we",
+            "our",
+            "they",
+            "them",
+            "their",
+            "he",
+            "she",
+            "his",
+            "her",
+            "what",
+            "which",
+            "who",
+            "whom",
+            "how",
+            "why",
+            "when",
+            "where",
+            "can",
+            "could",
+            "would",
+            "should",
+            "will",
+            "shall",
+            "may",
+            "might",
+            "must",
+            "please",
+            "tell",
+            "explain",
+            "give",
+            "show",
+            "provide",
+            "provides",
+            "provided",
+            "providing",
+            "offer",
+            "offers",
+            "offered",
+            "offering",
+            "about",
+            "into",
+            "over",
+            "under",
+            "up",
+            "down",
+            "out",
+            "just",
+            "also",
+            "some",
+            "any",
+            "all",
+            "each",
+            "every",
+            "there",
+            "here",
+            "very",
+            "really",
+            "not",
+            "no",
+            "never",
+            "without",
+            "none",
+            "nothing",
+            "cannot",
+            "neither",
+            "nor",
             // Generic head nouns carry no topical identity of their own. "Tell me
             // France's capital city" and "What is the capital of France?" name the
             // same topic; keeping "city" would dilute an otherwise exact match
@@ -436,7 +535,11 @@ impl EmbeddingProvider for ConceptHashEmbeddingProvider {
         let mut vector = vec![0.0f32; self.dimension];
         for token in Self::canonical_tokens(text) {
             let h = Self::fnv1a_64(token.as_bytes());
-            let sign = if (h & (1 << 63)) != 0 { 1.0f32 } else { -1.0f32 };
+            let sign = if (h & (1 << 63)) != 0 {
+                1.0f32
+            } else {
+                -1.0f32
+            };
             vector[(h as usize) % self.dimension] += sign;
 
             // A light character-trigram signal keeps typos and unseen inflections
@@ -446,7 +549,11 @@ impl EmbeddingProvider for ConceptHashEmbeddingProvider {
                 for window in chars.windows(3) {
                     let trigram: String = window.iter().collect();
                     let th = Self::fnv1a_64(trigram.as_bytes());
-                    let ts = if (th & (1 << 63)) != 0 { 0.15f32 } else { -0.15f32 };
+                    let ts = if (th & (1 << 63)) != 0 {
+                        0.15f32
+                    } else {
+                        -0.15f32
+                    };
                     vector[(th as usize) % self.dimension] += ts;
                 }
             }
@@ -790,20 +897,32 @@ mod tests {
     #[tokio::test]
     async fn concept_hash_embedder_separates_unrelated_prompts() {
         let embedder = ConceptHashEmbeddingProvider::new();
-        let va = embedder.embed("How do I reset my account password?").await.unwrap();
+        let va = embedder
+            .embed("How do I reset my account password?")
+            .await
+            .unwrap();
         let vb = embedder
             .embed("What is the capital of France?")
             .await
             .unwrap();
         let sim = cosine_similarity(&va, &vb);
-        assert!(sim < 0.5, "unrelated prompts must stay far apart, got {sim}");
+        assert!(
+            sim < 0.5,
+            "unrelated prompts must stay far apart, got {sim}"
+        );
     }
 
     #[tokio::test]
     async fn concept_hash_embedder_is_deterministic_and_versioned() {
         let embedder = ConceptHashEmbeddingProvider::new();
-        let a = embedder.embed("advantages of regular exercise").await.unwrap();
-        let b = embedder.embed("advantages of regular exercise").await.unwrap();
+        let a = embedder
+            .embed("advantages of regular exercise")
+            .await
+            .unwrap();
+        let b = embedder
+            .embed("advantages of regular exercise")
+            .await
+            .unwrap();
         assert_eq!(a, b);
         assert!(embedder.is_deterministic());
         assert_eq!(embedder.provider_kind(), "concept_hash");

@@ -205,10 +205,7 @@ impl IdentityEngine {
             .last()
             .map(|m| {
                 m.role == "user"
-                    && m.content
-                        .as_deref()
-                        .map(canonicalize_text)
-                        .as_deref()
+                    && m.content.as_deref().map(canonicalize_text).as_deref()
                         == Some(canonical_prompt.as_str())
             })
             .unwrap_or(false);

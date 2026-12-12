@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7ad866f1-962d-5f72-b6cf-cf787a36c6da",
+  "serialNumber": "urn:uuid:52b5dcd9-4fbc-5f9b-a044-67c7e43e7a96",
   "version": 1,
   "metadata": {
     "component": {
@@ -1846,10 +1846,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:cargo/serde_json@1.0.154",
+      "bom-ref": "pkg:cargo/serde_json@1.0.157",
       "name": "serde_json",
-      "version": "1.0.154",
-      "purl": "pkg:cargo/serde_json@1.0.154",
+      "version": "1.0.157",
+      "purl": "pkg:cargo/serde_json@1.0.157",
       "scope": "required"
     },
     {

@@ -34,7 +34,7 @@ ARG SUNBORN_GIT_SHA=unknown
 ENV SUNBORN_GIT_SHA=${SUNBORN_GIT_SHA}
 
 # Build release binary for sunborn-gateway
-RUN cargo build --release -p sunborn-gateway
+RUN SUNBORN_RUSTC_VERSION="$(rustc --version)" cargo build --locked --release -p sunborn-gateway
 
 # ------------------------------------------------------------------------------
 # Stage 2: Distroless Minimal Non-Root Runtime
