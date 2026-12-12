@@ -44,12 +44,11 @@ jobs:
 
           errors = []
 
-          # Assert that README and STATUS share the Stage 0 Pilot Approved / Beta Gated verdict
-          if "STAGE%200%20PILOT%20APPROVED" not in readme and "STAGE 0 PILOT APPROVED" not in readme:
-              errors.append("README.md missing synchronized Stage 0 Pilot Approved status badge.")
-
-          if "Stage 0 Pilot APPROVED" not in checklist:
-              errors.append("05_PRELAUNCH_CHECKLIST.md contradicts STATUS.md regarding Stage 0 Pilot approval.")
+          # Require the current verdict to agree across the public entry points.
+          verdict = "**Release decision: LOCAL VALIDATION - BETA GATED.**"
+          for name, text in [("README.md", readme), ("STATUS.md", status), ("05_PRELAUNCH_CHECKLIST.md", checklist)]:
+              if verdict not in text:
+                  errors.append(f"{name} does not carry the current release verdict.")
 
           if (
               "**Open P0 / P1 Defects:** 0" not in defect

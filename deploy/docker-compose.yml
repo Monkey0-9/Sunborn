@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        SUNBORN_GIT_SHA: "${SUNBORN_GIT_SHA:-unknown}"
     container_name: sunborn-gateway
     restart: unless-stopped
     # LLM provider keys (GEMINI_API_KEY, ANTHROPIC_API_KEY,

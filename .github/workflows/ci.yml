@@ -69,6 +69,7 @@ jobs:
           python3 scripts/verify_doc_paths.py --strict
           python3 scripts/check_launch_docs.py
           python3 scripts/generate_sbom.py --check
+          python3 scripts/test_docker_launch.py
 
   frontend-verification:
     name: Frontend Quality Gate

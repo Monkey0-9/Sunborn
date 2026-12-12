@@ -84,16 +84,21 @@ pub fn apply_local_settings_from_disk(state: &AppState) {
                 .spend_velocity_controller
                 .set_tenant_ceiling("local-user", settings.default_spend_ceiling_usd);
         }
-        state
-            .exact_cache_enabled
-            .store(settings.exact_cache_enabled, Ordering::SeqCst);
-        state
-            .semantic_cache_enabled
-            .store(settings.semantic_cache_enabled, Ordering::SeqCst);
+        // Explicit deployment settings take precedence over desktop preferences.
+        if std::env::var_os("SUNBORN_DISABLE_EXACT_CACHE").is_none() {
+            state
+                .exact_cache_enabled
+                .store(settings.exact_cache_enabled, Ordering::SeqCst);
+        }
+        if std::env::var_os("SUNBORN_DISABLE_SEMANTIC_CACHE").is_none() {
+            state
+                .semantic_cache_enabled
+                .store(settings.semantic_cache_enabled, Ordering::SeqCst);
+        }
         tracing::info!(
             path = %local_settings_path().display(),
-            exact_cache = settings.exact_cache_enabled,
-            semantic_cache = settings.semantic_cache_enabled,
+            exact_cache = state.is_exact_cache_enabled(),
+            semantic_cache = state.is_semantic_cache_enabled(),
             spend_ceiling_usd = settings.default_spend_ceiling_usd,
             "Loaded persisted local desktop settings"
         );

@@ -9,6 +9,8 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
+      args:
+        SUNBORN_GIT_SHA: "${SUNBORN_GIT_SHA:-unknown}"
     container_name: sunborn-gateway
     restart: unless-stopped
     env_file:

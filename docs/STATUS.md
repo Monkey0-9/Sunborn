@@ -1,24 +1,17 @@
 # Sunborn Engineering Status — Single Source of Truth
 
-**Effective:** 2026-11-25
-**Baseline:** `46e8c73` (on top of `6e5b823` and `b2a9476`, including §2.1–§2.4 and Phase 6 `SB-01`–`SB-14` five-gate runtime hardening)
-**Release decision:** **STAGE 0 CONTROLLED PILOT APPROVED — ALL IN-TREE GATES PASS; TWO EXTERNAL P1 PARTIALS DISCLOSED.** All in-tree checks
-listed in §1 pass on this tree (the full Rust workspace suite across all targets, 84 frontend tests, 4 TypeScript SDK tests, 65 Python SDK tests with ruff/mypy/coverage gates, 8/8 pre-flight launch verification gates, 11/11 CI quality gates), and all
-P0/P1/P2 defects found in the 2026-11-17 audit and 2026-11-20 security audit (Issues #3-#10) are fixed with regression tests. All 21 enterprise system quality attributes are empirically documented and verified in `docs/21_QUALITY_ATTRIBUTES_VERIFICATION.md`.
-Two reopened P1 items remain **partially met and are not claimed as closed**: Issue #21 (a clean-toolchain install/uninstall acceptance now passes locally with `cargo`/`node` removed from `PATH`, but this host is not an independent clean Windows 11 image) and Issue #23 (the Authenticode pipeline was exercised end-to-end and produced a signed artifact with a **self-signed** certificate; no publicly trusted code-signing certificate is configured, so the artifact is not a production-signed release). See `docs/audit/DEFECT_REGISTER.md` §4 and `docs/audit/RELEASE_ACCEPTANCE_EVIDENCE.md`.
-Authoritative gate N1 (multi-node distributed invalidation harness) is 100% verified across all 6 modes (exact, semantic, outbox, replay, finops, crash) in containerized CI.
-Stage 1 (Private Beta) and Stage 2 (Public Launch) remain formally GATED on external staging requirements (B1 load testing and B2 billing cycle evidence) as tracked in [`docs/launch/05_PRELAUNCH_CHECKLIST.md`](launch/05_PRELAUNCH_CHECKLIST.md).
-This document is the only current-status authority. The historical audit and
-transformation corpora that earlier versions cited were removed in the
-2026-11-21 documentation consolidation: they were self-referential snapshots of
-findings that have since been fixed, and keeping them implied a currency they no
-longer had. What survives is what can be re-run — the commands in §1, the
-benchmark artifacts under `benchmarks/` and `research/results/`, and the
-closed-defect register in [`audit/DEFECT_REGISTER.md`](audit/DEFECT_REGISTER.md).
+**Release decision: LOCAL VALIDATION - BETA GATED.**
+
+**Current local review: 2026-12-12.** The local Docker deployment is under backend remediation. This checkout is not approved for private beta or public production by this review. The previous 2026-11-25 results below are historical evidence, not a verification of the current tree. In particular, references to the removed `frontend/` application and its test counts do not describe the current `site/` application.
+
+Current setup instructions: [Docker quickstart](DOCKER_QUICKSTART.md).
+Current remediation and remaining evidence: [December backend review](audit/2026-12-12_BACKEND_REVIEW.md).
+
+External gates remain open until their actual artifacts are supplied: independent penetration testing, operator sign-off, clean-machine acceptance, trusted code signing, target-topology load/failover testing, and full billing-cycle or quarter-long SLO measurements. Historical claims about N1 must be reconciled with a recorded run on the release candidate before using them as current evidence.
 
 ---
 
-## 1. What is verified now
+## 1. Historical verification from 2026-11-25
 
 Every command below was executed in this working tree on 2026-11-25 (Windows / PowerShell). Results are copied from
 the actual runs.

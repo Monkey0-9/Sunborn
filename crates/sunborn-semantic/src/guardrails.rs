@@ -99,6 +99,20 @@ fn normalize_indic_digit(c: char) -> Option<char> {
 }
 
 impl StructuralFingerprint {
+    /// Drops an English possessive ending so `France's` and `France` fingerprint
+    /// as the same identifier. A possessive never names a different entity, and
+    /// keeping it made phrasing variants fail the entity gate.
+    fn strip_possessive(token: &str) -> String {
+        for suffix in ["'s", "\u{2019}s"] {
+            if let Some(stripped) = token.strip_suffix(suffix) {
+                if !stripped.is_empty() {
+                    return stripped.to_string();
+                }
+            }
+        }
+        token.to_string()
+    }
+
     pub fn extract(prompt: &str) -> Self {
         let words: Vec<&str> = prompt.split_whitespace().collect();
         let token_count = words.len();
@@ -477,6 +491,7 @@ impl StructuralFingerprint {
             "describe",
             "summarize",
             "provide",
+            "tell",
             "best",
             "where",
             "who",
@@ -567,7 +582,7 @@ impl StructuralFingerprint {
             let trimmed = word.trim_matches(|c: char| !c.is_alphanumeric());
             if let Some(first_char) = trimmed.chars().next() {
                 if first_char.is_uppercase() {
-                    let lower_trimmed = trimmed.to_lowercase();
+                    let lower_trimmed = Self::strip_possessive(&trimmed.to_lowercase());
                     // A capitalised sentence-opening verb ("Retrieve ...", "Show ...")
                     // or interrogative/preposition ("Which ...", "Under ...", "Wie ...")
                     // is not a named entity.
@@ -684,10 +699,12 @@ impl StructuralFingerprint {
 
         let mut content_tokens: Vec<String> = clean_tokens
             .iter()
+            .map(|w| Self::strip_possessive(w))
             .filter(|w| {
-                w.len() >= 3 && !STOPWORDS.contains(w) && !w.chars().all(|c| c.is_ascii_digit())
+                w.len() >= 3
+                    && !STOPWORDS.contains(&w.as_str())
+                    && !w.chars().all(|c| c.is_ascii_digit())
             })
-            .map(|s| s.to_string())
             .collect();
         content_tokens.sort();
         content_tokens.dedup();

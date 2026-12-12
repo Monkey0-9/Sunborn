@@ -19,9 +19,7 @@ use sunborn_invalidation::{
     CompressedLineageGraph, DependencyGraph, GraphMemoryCache, InvalidationEngine,
     InvalidationOrchestrator,
 };
-use sunborn_semantic::{
-    DecisionConfig, DecisionEngine, DeterministicEmbeddingProvider, MemoryVectorStore, VectorStore,
-};
+use sunborn_semantic::{DecisionConfig, DecisionEngine, MemoryVectorStore, VectorStore};
 
 struct PostgresEpochPersistence(Arc<sunborn_db::PostgresDatabaseStore>);
 
@@ -209,7 +207,12 @@ impl AppState {
                 url, model, api_key,
             ))
         } else {
-            Arc::new(DeterministicEmbeddingProvider::new())
+            // Keyless local deployments still need a usable semantic tier. The
+            // concept-normalizing fallback canonicalizes paraphrases instead of
+            // hashing raw surface tokens, which keeps offline semantic reuse
+            // above the similarity gate while structural guardrails still block
+            // negation/numeric/entity flips.
+            Arc::new(sunborn_semantic::ConceptHashEmbeddingProvider::new())
         };
 
         let is_dragonfly = config.cache.backend == "dragonfly"
@@ -1111,8 +1114,9 @@ impl AppState {
 
         if semantic_enabled && self.is_deterministic_embedder() {
             tracing::warn!(
+                embedding_provider = embedder_kind,
                 embedding_fingerprint = %embedder_fp,
-                "Semantic cache is using DeterministicEmbeddingProvider (LSH); paraphrase generalization is severely limited without SUNBORN_EMBEDDING_URL"
+                "Semantic cache is using the offline deterministic embedder; configure SUNBORN_EMBEDDING_URL for neural paraphrase generalization"
             );
         }
         if semantic_enabled && !self.is_qdrant_vector_active() {
@@ -1247,7 +1251,37 @@ impl AppState {
             if let Ok(entries) =
                 serde_json::from_slice::<Vec<sunborn_semantic::VectorEntry>>(&bytes)
             {
-                for entry in entries {
+                let current_fp = self.selected_embedder.embedding_fingerprint();
+                for mut entry in entries {
+                    // Snapshots written by an older embedder live in a different
+                    // vector space (for example raw LSH tokens before the offline
+                    // concept fallback). Re-embedding the stored prompt keeps
+                    // already-cached answers usable for paraphrase matching
+                    // instead of silently dropping every old candidate.
+                    let stale_embedding = entry
+                        .metadata
+                        .get("embedding_fingerprint")
+                        .and_then(|v| v.as_str())
+                        != Some(current_fp.as_str());
+                    if stale_embedding {
+                        let Ok(vector) = self.selected_embedder.embed(&entry.prompt).await else {
+                            continue;
+                        };
+                        let (model_id, model_version) =
+                            sunborn_semantic::embedding_model_parts(&current_fp);
+                        entry.vector = vector;
+                        entry.metadata["embedding_fingerprint"] =
+                            serde_json::Value::String(current_fp.clone());
+                        entry.metadata["embedding_model_id"] =
+                            serde_json::Value::String(model_id.to_string());
+                        entry.metadata["embedding_model_version"] =
+                            serde_json::Value::String(model_version.to_string());
+                        // Older snapshots digested the current utterance as
+                        // context; that binding can never match a paraphrase.
+                        if let Some(meta) = entry.metadata.as_object_mut() {
+                            meta.remove("context_digest");
+                        }
+                    }
                     if self.memory_vector_store.insert(entry).await.is_ok() {
                         restored_vectors += 1;
                     }

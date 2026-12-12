@@ -15,6 +15,7 @@ Zero external Python dependencies (pure standard library).
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import secrets
@@ -189,7 +190,23 @@ def run_compose_up(services: list[str] | None = None, build: bool = False) -> bo
     if services:
         cmd.extend(services)
     log_info(f"Executing: {' '.join(cmd)}")
-    proc = subprocess.run(cmd, cwd=str(ROOT_DIR))
+    build_env = os.environ.copy()
+    if build and not build_env.get("SUNBORN_GIT_SHA"):
+        build_env["SUNBORN_GIT_SHA"] = "source-archive"
+        try:
+            revision = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=str(ROOT_DIR),
+                capture_output=True, text=True, check=False,
+            )
+            if revision.returncode == 0:
+                build_env["SUNBORN_GIT_SHA"] = revision.stdout.strip()
+                dirty = subprocess.run(["git", "status", "--porcelain"], cwd=str(ROOT_DIR),
+                                       capture_output=True, text=True, check=True)
+                if dirty.stdout.strip():
+                    build_env["SUNBORN_GIT_SHA"] += "-dirty"
+        except FileNotFoundError:
+            pass  # A downloaded ZIP needs Docker and Python, not a Git installation.
+    proc = subprocess.run(cmd, cwd=str(ROOT_DIR), env=build_env)
     return proc.returncode == 0
 
 
@@ -219,8 +236,8 @@ def poll_container_health(
                 try:
                     c = json.loads(line)
                     name = c.get("Name", "")
-                    health = c.get("Health", "") or c.get("Status", "")
-                    if "healthy" in health.lower() and name in required:
+                    health = c.get("Health", "")
+                    if health.lower() == "healthy" and c.get("State") == "running" and name in required:
                         healthy_names.add(name)
                 except Exception:
                     continue
@@ -236,8 +253,9 @@ def poll_container_health(
 
 
 def verify_live_endpoints() -> bool:
-    gw_port = os.environ.get("GATEWAY_PORT", "8080")
-    fe_port = os.environ.get("FRONTEND_PORT", "3000")
+    settings = local_settings()
+    gw_port = settings.get("GATEWAY_PORT", "8080")
+    fe_port = settings.get("FRONTEND_PORT", "3000")
     log_info(f"Probing live endpoints (Gateway :{gw_port}, Frontend :{fe_port})...")
     endpoints = [
         ("Gateway Health", f"http://127.0.0.1:{gw_port}/health"),
@@ -287,41 +305,67 @@ def run_down(purge: bool = False) -> None:
     log_success("Stack teardown complete.")
 
 
+def local_settings() -> dict[str, str]:
+    values = {}
+    for file in (ENV_FILE,):
+        if file.exists():
+            for line in file.read_text(encoding="utf-8-sig").splitlines():
+                if "=" in line and not line.lstrip().startswith("#"):
+                    key, value = line.split("=", 1)
+                    values[key.strip()] = value.strip().strip("\"'")
+    values.update(os.environ)
+    return values
+
+
+def prepare_local_access() -> bool:
+    settings = local_settings()
+    if settings.get("SUNBORN_ENV", "development") != "development":
+        log_info("Local demo credentials are only prepared in development mode.")
+        return True
+    port = int(settings.get("GATEWAY_PORT", "8080"))
+    admin = settings.get("SUNBORN_ADMIN_KEY", "")
+    if not admin:
+        log_error("Set SUNBORN_ADMIN_KEY in .env before preparing local access.")
+        return False
+    key_file = ROOT_DIR / ".env.docker-client"
+    key = key_file.read_text().strip().split("=", 1)[1] if key_file.exists() else "sb_local_" + secrets.token_hex(32)
+    def post(route, data, token):
+        # Fixed loopback transport: never follow redirects carrying credentials.
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            connection.request("POST", route, body=json.dumps(data),
+                headers={"Content-Type": "application/json", "x-api-key": token})
+            response = connection.getresponse()
+            if response.status != 200:
+                raise RuntimeError(f"{route}: HTTP {response.status}")
+            return json.loads(response.read())
+        finally:
+            connection.close()
+    try:
+        post("/v1/governance/provision", {"tenant_id": "local-playground"}, admin)
+        # Preserve an existing credential, including its revocation/expiry policy.
+        if not key_file.exists():
+            post("/v1/auth/credentials", {"tenant_id": "local-playground",
+                "application_id": "local-playground", "raw_key": key,
+                "is_admin": False, "allowed_models": ["gpt-4o"]}, admin)
+            key_file.write_text("SUNBORN_API_KEY=" + key + "\n")
+        post("/v1/chat/completions", {"model": "gpt-4o", "messages": [
+            {"role": "user", "content": "Hello Sunborn local setup check"}]}, key)
+        log_success("Local tenant and API request verified. API key saved in .env.docker-client.")
+        return True
+    except Exception as error:
+        log_error(f"Local access check failed: {error}. Check the saved credential and gateway logs.")
+        return False
+
+
 def print_access_dashboard() -> None:
-    admin_key = "sunborn-admin-key"
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            if line.startswith("SUNBORN_ADMIN_KEY="):
-                admin_key = line.split("=", 1)[1].strip()
-
-    print(f"""
-{Colors.BOLD}{Colors.GREEN}================================================================================
-     S U N B O R N   D E P L O Y M E N T   O P E R A T I O N A L
-================================================================================{Colors.RESET}
-
-  {Colors.BOLD}1. Web Cockpit & Control Plane{Colors.RESET}
-     Dashboard URL    : {Colors.CYAN}http://localhost:3000{Colors.RESET}
-     Health Check     : {Colors.CYAN}http://localhost:3000/api/health{Colors.RESET}
-
-  {Colors.BOLD}2. Sunborn AI Gateway API{Colors.RESET}
-     Base URL         : {Colors.CYAN}http://localhost:8080/v1{Colors.RESET}
-     Health Probe     : {Colors.CYAN}http://localhost:8080/health{Colors.RESET}
-     Prometheus Stats : {Colors.CYAN}http://localhost:8080/metrics{Colors.RESET}
-     FinOps Report    : {Colors.CYAN}http://localhost:8080/v1/finops/report{Colors.RESET}
-     Master Admin Key : {Colors.YELLOW}{admin_key}{Colors.RESET}
-
-  {Colors.BOLD}3. Test With cURL (OpenAI-compatible drop-in):{Colors.RESET}
-     curl -X POST http://localhost:8080/v1/chat/completions \\
-       -H "Content-Type: application/json" \\
-       -H "x-api-key: {admin_key}" \\
-       -d '{{"model":"gpt-4o","messages":[{{"role":"user","content":"Hello Sunborn!"}}]}}'
-
-  {Colors.BOLD}4. Management Commands:{Colors.RESET}
-     Check status     : python scripts/docker_launch.py --status
-     Graceful stop    : python scripts/docker_launch.py --stop
-     Safe teardown    : python scripts/docker_launch.py --down
-{Colors.BOLD}{Colors.GREEN}================================================================================{Colors.RESET}
-""")
+    settings = local_settings()
+    print("\nSunborn is ready.")
+    print("Open: http://localhost:" + settings.get("FRONTEND_PORT", "3000"))
+    print("Gateway: http://localhost:" + settings.get("GATEWAY_PORT", "8080"))
+    print("For Live mode: use the key in .env.docker-client and model gpt-4o.")
+    print("No provider configured means demo answers; see docs/DOCKER_QUICKSTART.md.")
+    print("Stop: python scripts/docker_launch.py --stop (keeps your data).")
 
 
 def main() -> int:
@@ -378,12 +422,14 @@ def main() -> int:
         if args.brokers
         else None
     )
-    poll_container_health(expected_services=expected)
+    if not poll_container_health(expected_services=expected):
+        return 1
     if not args.brokers:
-        verify_live_endpoints()
+        if not verify_live_endpoints() or not prepare_local_access():
+            return 1
         print_access_dashboard()
         if args.open:
-            fe_port = os.environ.get("FRONTEND_PORT", "3000")
+            fe_port = local_settings().get("FRONTEND_PORT", "3000")
             webbrowser.open(f"http://localhost:{fe_port}")
     return 0
 

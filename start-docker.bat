@@ -58,7 +58,7 @@ echo.
 
 where python >nul 2>nul
 if %errorlevel%==0 (
-    python scripts\docker_launch.py --up --open
+    python scripts\docker_launch.py --up --build --open
     if errorlevel 1 (
         echo.
         echo [ERROR] Launch failed. Check the messages above.

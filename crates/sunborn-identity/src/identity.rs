@@ -195,7 +195,26 @@ impl IdentityEngine {
         let user_id = req.metadata.get("user_id").and_then(|v| v.as_str());
         let summary_ver = req.metadata.get("summary_version").and_then(|v| v.as_str());
 
-        let has_context = !req.messages.is_empty()
+        // The digest binds the conversation context, not the utterance being
+        // answered. Chat requests carry the current user message as their last
+        // entry; hashing it would make every paraphrase a different context and
+        // silently disable semantic reuse. Bind history up to the current turn.
+        let canonical_prompt = canonicalize_text(&req.prompt);
+        let trailing_is_current_turn = req
+            .messages
+            .last()
+            .map(|m| {
+                m.role == "user"
+                    && m.content.as_deref().map(canonicalize_text).as_deref()
+                        == Some(canonical_prompt.as_str())
+            })
+            .unwrap_or(false);
+        let context_len = req
+            .messages
+            .len()
+            .saturating_sub(usize::from(trailing_is_current_turn));
+
+        let has_context = context_len > 0
             || req.system_prompt.is_some()
             || !req.tools.is_empty()
             || !req.retrieval_context_hashes.is_empty()
@@ -222,7 +241,7 @@ impl IdentityEngine {
         if let Some(ref sys) = req.system_prompt {
             h.update(format!("|sys={}", canonicalize_text(sys)).as_bytes());
         }
-        for msg in &req.messages {
+        for msg in &req.messages[..context_len] {
             h.update(msg.role.as_bytes());
             h.update(b":");
             if let Some(ref c) = msg.content {

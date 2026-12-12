@@ -401,6 +401,11 @@ pub async fn execute_request_inner(
             ))
             .into());
         }
+        Ok(None) if state.is_postgres_db_active() => {
+            return Err(SunbornError::forbidden(
+                "Tenant is not provisioned; provision a tenant and issue its workload credential before sending requests",
+            ).into());
+        }
         Ok(_) => {}
         Err(err) => {
             return Err(
@@ -1532,7 +1537,11 @@ pub async fn execute_request_inner(
         net_savings_usd: -actual_cost,
         recorded_at: Utc::now(),
     };
-    let _ = state.db.record_finops_ledger(origin_ledger).await;
+    state
+        .db
+        .record_finops_ledger(origin_ledger)
+        .await
+        .map_err(AppError::from)?;
 
     // 7. Cache Admission Engine (Transactional Freshness Fence):
     let is_lease_valid = state
